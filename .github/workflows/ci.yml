@@ -57,7 +57,7 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - name: pytest
-        run: uv run pytest
+        run: uv run pytest --cov-fail-under=80
       - name: Coverage summary
         if: always()
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
