@@ -1,8 +1,8 @@
-"""Code graph in a SQLite file."""
+"""Code graph, and the record of the indexed files, in SQLite."""
 
 import json
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, MutableMapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -205,6 +205,56 @@ class SqliteCodeGraphStore:
                 f"{self._path} is not a code graph, or another version wrote it", backend="sqlite"
             )
         return True
+
+
+class SqliteRecord(MutableMapping[str, str]):
+    """Fingerprints of the files of one namespace, for `RepositoryIndexer`.
+
+    Every change is saved at once, so an interrupted run loses none.
+    """
+
+    def __init__(self, path: Path) -> None:
+        """Use this file, created if needed, which has nothing else in it."""
+        self._path = path
+        with self._open() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS files"
+                " (path TEXT PRIMARY KEY, fingerprint TEXT NOT NULL) WITHOUT ROWID"
+            )
+
+    def __getitem__(self, path: str) -> str:
+        """Return the fingerprint of a file."""
+        with self._open() as db:
+            row = db.execute("SELECT fingerprint FROM files WHERE path = ?", (path,)).fetchone()
+        if row is None:
+            raise KeyError(path)
+        return str(row[0])
+
+    def __setitem__(self, path: str, fingerprint: str) -> None:
+        """Save the fingerprint of a file."""
+        with self._open() as db:
+            db.execute("INSERT OR REPLACE INTO files VALUES (?, ?)", (path, fingerprint))
+
+    def __delitem__(self, path: str) -> None:
+        """Forget a file."""
+        with self._open() as db:
+            if not db.execute("DELETE FROM files WHERE path = ?", (path,)).rowcount:
+                raise KeyError(path)
+
+    def __iter__(self) -> Iterator[str]:
+        """Iterate over a copy of the paths."""
+        with self._open() as db:
+            return iter([row[0] for row in db.execute("SELECT path FROM files ORDER BY path")])
+
+    def __len__(self) -> int:
+        """Return the number of files."""
+        with self._open() as db:
+            return int(db.execute("SELECT count(*) FROM files").fetchone()[0])
+
+    @contextmanager
+    def _open(self) -> Iterator[sqlite3.Connection]:
+        with _backend_errors(), closing(sqlite3.connect(self._path, isolation_level=None)) as db:
+            yield db
 
 
 def _check_file(path: str, symbols: Sequence[Symbol], edges: Sequence[Edge]) -> None:
