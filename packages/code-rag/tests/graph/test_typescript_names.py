@@ -167,10 +167,9 @@ def test_many_ways_to_the_same_export_do_not_take_more_time() -> None:
 def test_a_very_long_chain_of_exports_ends_without_a_guess() -> None:
     files = {f"src/m{i}.ts": f"export * from './m{i + 1}'" for i in range(3000)}
     files["src/m3000.ts"] = "export function f() {}"
-    files["src/a.ts"] = "import { f } from './m0'; f()"
-    files["src/z.ts"] = "import { f } from './m2990'; f()"
-    assert targets(files, "src/a.ts") == ["?f"]
-    assert targets(files, "src/z.ts") == ["src/m3000.ts::f"]
+    # The second search passes where the first one stopped.
+    files["src/a.ts"] = "import { f } from './m2940'; import { f as g } from './m2970'; f(); g()"
+    assert targets(files, "src/a.ts") == ["?f", "src/m3000.ts::f"]
 
 
 @pytest.mark.parametrize(
