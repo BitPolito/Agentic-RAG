@@ -88,9 +88,9 @@ def test_chart_is_reported(tmp_path: Path) -> None:
     deck = Presentation()
     slide = deck.slides.add_slide(deck.slide_layouts[TITLE_AND_BODY])
     slide.shapes.title.text = "Hash rate"
-    data = CategoryChartData()
+    data = CategoryChartData()  # type: ignore[no-untyped-call]
     data.categories = ["2024", "2025"]
-    data.add_series("EH/s", (600, 900))
+    data.add_series("EH/s", (600, 900))  # type: ignore[no-untyped-call]
     slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, *BOX, data)
 
     assert parse(deck, tmp_path).metadata["warnings"] == [
