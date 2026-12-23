@@ -32,9 +32,9 @@ agentic_rag.types                          domain-neutral data model
 
 ```
 file -> Parser -> Document(blocks) -> Cleaner -> Chunker -> (parents, children)
-     -> ParentStore.put_many(parents)
-     -> Embedder.embed(children) -> VectorStore.upsert
-     -> LexicalIndex.add(children)
+     -> ParentStore.replace(parents)
+     -> Embedder.embed_passages(children) -> VectorStore.replace
+     -> LexicalIndex.replace(children)
      -> IngestResult(stats, section_tree, warnings)
 ```
 
