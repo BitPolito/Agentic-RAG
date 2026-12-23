@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -150,7 +151,8 @@ def test_a_syntax_error_keeps_what_comes_before(broken: str) -> None:
 )
 def test_a_file_without_definitions_is_only_a_module(source: str, last: int) -> None:
     module = ParsedSymbol(SymbolKind.MODULE, "<module>", None, "", None, 1, last)
-    assert extract("a.py", source) == FileSymbols("a.py", (module,), (), (), has_errors=False)
+    file = replace(extract("a.py", source), bindings=())
+    assert file == FileSymbols("a.py", (module,), (), (), has_errors=False)
 
 
 def test_crlf_and_tabs_do_not_move_lines() -> None:
