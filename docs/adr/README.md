@@ -12,3 +12,4 @@ Each ADR records one significant decision: its context, the decision itself, and
 | [0002](0002-uv-workspace-monorepo.md) | uv workspace monorepo for engine, code-rag and research | Proposed |
 | [0003](0003-qvac-as-optional-adapter.md) | QVAC as an optional adapter, not the engine runtime | Proposed |
 | [0004](0004-copy-then-migrate-from-academy.md) | Copy from Academy now, migrate Academy later | Proposed |
+| [0005](0005-port-signatures.md) | Port signatures | Accepted |
