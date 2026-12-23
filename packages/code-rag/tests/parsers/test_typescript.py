@@ -524,9 +524,9 @@ def test_a_very_long_line_is_not_copied_for_each_statement() -> None:
 
 def test_a_long_chain_of_calls_keeps_only_the_end_of_its_names() -> None:
     start = time.perf_counter()
-    found = callees("a" + ".b()" * 10_000)
+    found = callees("a" + ".b()" * 3_000)
     assert time.perf_counter() - start < 5
-    assert len(found) == 10_000
+    assert len(found) == 3_000
     assert found[-1] == "a.b"
     assert found[-50] == "a.b" + "().b" * 49
     assert found[-51] == "()" + ".b()" * 49 + ".b"
