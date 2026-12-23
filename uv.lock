@@ -31,6 +31,9 @@ flashrank = [
     { name = "flashrank" },
     { name = "tokenizers" },
 ]
+local = [
+    { name = "sentence-transformers" },
+]
 office = [
     { name = "python-docx" },
     { name = "python-pptx" },
@@ -59,10 +62,11 @@ requires-dist = [
     { name = "python-pptx", marker = "extra == 'office'" },
     { name = "redis", marker = "extra == 'redis'", specifier = ">=8" },
     { name = "sentence-transformers", marker = "extra == 'cross-encoder'", specifier = ">=6" },
+    { name = "sentence-transformers", marker = "extra == 'local'", specifier = ">=6" },
     { name = "sqlalchemy", marker = "extra == 'sql'", specifier = ">=2.0" },
     { name = "tokenizers", marker = "extra == 'flashrank'", specifier = "<1" },
 ]
-provides-extras = ["pdf", "flashrank", "cross-encoder", "office", "redis", "sql", "testing"]
+provides-extras = ["pdf", "flashrank", "cross-encoder", "local", "office", "redis", "sql", "testing"]
 
 [[package]]
 name = "agentic-rag-code"
@@ -94,6 +98,9 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+local = [
+    { name = "agentic-rag", extra = ["local"] },
+]
 
 [package.metadata]
 requires-dist = [
@@ -111,6 +118,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+local = [{ name = "agentic-rag", extras = ["local"], editable = "packages/engine" }]
 
 [[package]]
 name = "annotated-doc"

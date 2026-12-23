@@ -84,9 +84,36 @@ jobs:
         if: always()
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
+  local-models:
+    runs-on: ubuntu-latest
+    env:
+      # Apache-2.0, 90 MB.
+      EMBEDDING_REPO: Snowflake/snowflake-arctic-embed-xs
+      EMBEDDING_REVISION: d8c86521100d3556476a063fc2342036d45c106f
+      TEST_EMBEDDING_MODEL: ${{ github.workspace }}/models/embedding
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-suffix: local-models
+      - run: uv sync --locked --group local
+      - id: embedding
+        uses: actions/cache@v6
+        with:
+          path: models/embedding
+          key: ${{ env.EMBEDDING_REPO }}-${{ env.EMBEDDING_REVISION }}
+      - name: Download the embedding model
+        if: steps.embedding.outputs.cache-hit != 'true'
+        run: >-
+          uv run hf download "$EMBEDDING_REPO" --revision "$EMBEDDING_REVISION"
+          --local-dir "$TEST_EMBEDDING_MODEL" --exclude "onnx/*"
+      - name: pytest
+        run: uv run pytest --no-cov packages/engine/tests/adapters/local
+
   quality-gate:
     if: always()
-    needs: [lint, typecheck, import-contracts, test]
+    needs: [lint, typecheck, import-contracts, test, local-models]
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every required job succeeded
