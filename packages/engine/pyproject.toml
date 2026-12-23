@@ -17,6 +17,7 @@ pdf = ["pymupdf>=2.3"]
 flashrank = ["flashrank>=0.2.10", "tokenizers<1"]
 cross-encoder = ["sentence-transformers>=6"]
 office = ["python-docx", "python-pptx"]
+sql = ["sqlalchemy>=2.0"]
 testing = ["pytest>=9.2.0"]
 
 [build-system]
