@@ -353,7 +353,8 @@ def table(paths: Sequence[Path]) -> None:
     print("The setting is the lexical weight, or `rrf_k`. In brackets the 95% interval of the")
     print("difference from the present formula.\n")
     print(
-        f"| option | setting | {' | '.join(METRICS)} | recall@20 difference | nDCG@10 difference |"
+        f"| option | setting | {' | '.join(METRICS)} "
+        "| recall@5 difference | recall@20 difference | nDCG@10 difference |"
     )
     print("| --- | ---: |" + " ---: |" * (len(METRICS) + 3))
     for row in shown:
