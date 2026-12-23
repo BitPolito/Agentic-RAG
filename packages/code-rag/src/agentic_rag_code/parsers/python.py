@@ -26,9 +26,7 @@ def extract(path: str, source: str) -> FileSymbols:
         source: Text of the file. Only `\n` ends a line, so read the file with universal
             newlines.
     """
-    # A lone surrogate has no UTF-8 form.
-    data = source.encode(errors="replace")
-    root = Parser(Language(tree_sitter_python.language())).parse(data).root_node
+    root = _parse(source)
     line_count = source.count("\n") + (not source.endswith("\n"))
     module = ParsedSymbol(SymbolKind.MODULE, "<module>", None, "", _docstring(root), 1, line_count)
 
@@ -179,3 +177,56 @@ def _identifier(node: Node) -> str:
 
 def _text(node: Node) -> str:
     return (node.text or b"").decode()
+
+
+def statement_lines(source: str) -> dict[int, int]:
+    """Return the lines where a file can be cut without cutting a statement, with their depth.
+
+    A block can be cut between its statements, so `if`, `for`, `def` and the like only stay whole
+    up to their colon. A low depth is a better place: it grows with the nesting, and is higher
+    where a cut would separate a header or a comment from what follows.
+    """
+    lines = source.split("\n")
+    root = _parse(source)
+    cuts: dict[int, int] = {}
+    inside: set[int] = set()
+
+    def add(line: int, depth: int, *, attached: bool) -> None:
+        depth = 2 * depth + (attached or lines[line - 2].lstrip().startswith("#"))
+        cuts[line] = min(cuts.get(line, depth), depth)
+
+    # A statement or a clause such as `else`, its depth, and the line where its header starts.
+    nodes = [(child, 0, child.start_point.row + 1) for child in root.named_children]
+    for _, depth, line in nodes:
+        add(line, depth, attached=line == 1)
+    while nodes:
+        node, depth, first = nodes.pop()
+        header_end: int | None = first
+        for child in node.children:
+            line = child.start_point.row + 1
+            if child.type == "block":
+                if header_end:
+                    inside.update(range(first + 1, header_end + 1))
+                    header_end = None
+                for index, statement in enumerate(child.named_children):
+                    line = statement.start_point.row + 1
+                    add(line, depth + 1, attached=index == 0)
+                    nodes.append((statement, depth + 1, line))
+            elif any(part.type == "block" for part in child.children):
+                if header_end is None:  # else, except and so on
+                    add(line, depth, attached=True)
+                    first = line
+                # Otherwise a definition, whose header starts at its decorators.
+                nodes.append((child, depth, first))
+                header_end = None
+            elif header_end:
+                header_end = child.end_point.row + 1
+        if header_end:
+            inside.update(range(first + 1, node.end_point.row + 2))
+    return {line: depth for line, depth in cuts.items() if line not in inside}
+
+
+def _parse(source: str) -> Node:
+    # A lone surrogate has no UTF-8 form.
+    data = source.encode(errors="replace")
+    return Parser(Language(tree_sitter_python.language())).parse(data).root_node
