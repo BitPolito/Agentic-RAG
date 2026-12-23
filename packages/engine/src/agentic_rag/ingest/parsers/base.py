@@ -10,7 +10,10 @@ UNASSIGNED_NAMESPACE = "unassigned"
 
 
 class UnreadableDocument(ValueError):
-    """The file is corrupt or password-protected. The message names it without its path."""
+    """The file is corrupt, password-protected or over a limit of `ParsingConfig`.
+
+    The message names it without its path.
+    """
 
 
 class Parser(Protocol):
@@ -24,7 +27,7 @@ class Parser(Protocol):
         extracted is listed in `metadata["warnings"]`.
 
         Raises:
-            UnreadableDocument: If the file is corrupt or password-protected, wherever in the
-                file the damage is.
+            UnreadableDocument: If the file is corrupt, wherever in the file the damage is,
+                password-protected or over a limit.
         """
         ...

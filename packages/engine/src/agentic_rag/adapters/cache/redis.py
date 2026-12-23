@@ -30,10 +30,20 @@ class RedisCache:
         """Connect to `url` at the first call. Every entry expires after `ttl_seconds`.
 
         The timeouts of redis-py apply. Change them in the URL, as in `?socket_timeout=1`.
+
+        Raises:
+            ConfigError: If the URL or `ttl_seconds` is not valid.
         """
         if ttl_seconds < 1:
             raise ConfigError("ttl_seconds must be positive", backend="redis")
-        self._redis = Redis.from_url(url, decode_responses=True)
+        try:
+            self._redis = Redis.from_url(url, decode_responses=True)
+        except ValueError:  # its message can quote a part of the password
+            raise ConfigError(
+                "the Redis URL is not valid. Special characters in the password must be "
+                "percent-encoded, such as / as %2F",
+                backend="redis",
+            ) from None
         self._ttl = ttl_seconds
 
     def version(self, namespace: Namespace) -> str:

@@ -1,5 +1,6 @@
 import ast
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -394,3 +395,11 @@ def test_chunks_of_typescript_are_exact_at_any_size(max_tokens: int, newline: st
     assert_exact(source, result)
     assert all(c.token_count <= max_tokens for c in result.chunks)
     assert bool(result.warnings) == (max_tokens < 30)
+
+
+def test_a_very_long_line_is_not_copied_for_each_statement() -> None:
+    source = f"if a:\n    x = '{'a' * 5_000_000}'\n    {'b(); ' * 60_000}"
+    start = time.perf_counter()
+    statement_lines(source)
+    # A copy for each statement is 300 GB.
+    assert time.perf_counter() - start < 2

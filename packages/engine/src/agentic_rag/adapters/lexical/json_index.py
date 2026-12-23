@@ -13,7 +13,8 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 
 from agentic_rag.adapters._documents import check_owner
-from agentic_rag.adapters.lexical.bm25 import BM25Index, SynonymMap, count_words
+from agentic_rag.adapters.lexical.bm25 import BM25Index, SynonymMap, Tokenizer, count_words
+from agentic_rag.adapters.lexical.tokenizer import tokenize
 from agentic_rag.errors import AgenticRagError, BackendUnavailable, IndexNotFound
 from agentic_rag.types import Chunk, Namespace
 
@@ -27,17 +28,21 @@ _Version: TypeAlias = tuple[int, int, int]
 class JsonBM25Index(BM25Index):
     """BM25 index that survives a restart.
 
-    The files hold the chunks and not their words, so they do not depend on the version of the
-    tokenizer. A search first reads the files that changed, so several processes can share the
-    directory.
+    The files hold the chunks and not their words, so another tokenizer reads them too. A
+    search first reads the files that changed, so several processes can share the directory.
     """
 
     # shortcut: the first search splits every text again, about 0.2 s for a book of 900 chunks.
     # Save the word counts, with the version of the tokenizer, if that gets slow.
 
-    def __init__(self, directory: Path, synonyms: SynonymMap | None = None) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        synonyms: SynonymMap | None = None,
+        tokenizer: Tokenizer = tokenize,
+    ) -> None:
         """Use this directory, which is created by the first `replace`."""
-        super().__init__(synonyms)
+        super().__init__(synonyms, tokenizer)
         self._directory = directory
         self._loaded: dict[Namespace, dict[str, tuple[_Version, _Records]]] = {}
 
@@ -96,7 +101,7 @@ class JsonBM25Index(BM25Index):
 
     def _load(self, path: Path) -> _Records:
         try:
-            return count_words(_CHUNKS.validate_json(path.read_bytes()))
+            return count_words(_CHUNKS.validate_json(path.read_bytes()), self._tokenize)
         except ValidationError as error:
             raise AgenticRagError(
                 f"{path} is damaged, ingest its document again", backend=self.backend
