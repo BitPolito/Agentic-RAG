@@ -81,7 +81,9 @@ def test_no_child_exceeds_the_token_limit_and_no_text_is_lost(
     result = chunk_document(document(text), counter, config)
 
     assert len(result.chunks) > 1
+    parents = {parent.id: parent.text for parent in result.parents}
     for child in result.chunks:
+        assert child.text in parents[child.parent_id]
         assert child.token_count == counter.count(child.text) <= 100
     assert result.warnings == []
     # Overlap repeats text, so the source is a subsequence of the children.
