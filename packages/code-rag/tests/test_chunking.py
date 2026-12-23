@@ -1,5 +1,6 @@
 import ast
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -321,3 +322,11 @@ def test_the_evidence_names_file_symbol_and_lines() -> None:
 
 def test_the_label_of_one_line_has_one_number() -> None:
     assert code_anchor(chunk("a()\n").chunks[0]).citation_label == "pkg/a.py:1"
+
+
+def test_a_very_long_line_is_not_copied_for_each_statement() -> None:
+    source = f"if a:\n    x = '{'a' * 5_000_000}'\n    {'b(); ' * 60_000}"
+    start = time.perf_counter()
+    statement_lines(source)
+    # A copy for each statement is 300 GB.
+    assert time.perf_counter() - start < 2

@@ -1,3 +1,4 @@
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -229,3 +230,13 @@ def test_a_character_without_a_utf8_form_is_accepted() -> None:
 def test_deeply_nested_expressions_do_not_overflow_the_stack() -> None:
     source = "x = " + "f(" * 3000 + ")" * 3000 + "\ny = a" + ".b()" * 300 + "\n"
     assert len(extract("a.py", source).calls) == 3300
+
+
+def test_a_long_chain_of_calls_keeps_only_the_end_of_its_names() -> None:
+    start = time.perf_counter()
+    found = callees("a" + ".b()" * 10_000)
+    assert time.perf_counter() - start < 5
+    assert len(found) == 10_000
+    assert found[-1] == ("<module>", "a.b", 1)
+    assert found[-50][1] == "a.b" + "().b" * 49
+    assert found[-51][1] == "()" + ".b()" * 49 + ".b"
