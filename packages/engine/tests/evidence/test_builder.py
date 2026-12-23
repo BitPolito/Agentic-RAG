@@ -2,7 +2,7 @@ import random
 from collections.abc import Sequence
 
 import pytest
-from agentic_rag.adapters.memory import InMemoryParentStore, WhitespaceTokenCounter
+from agentic_rag.adapters.memory import WhitespaceTokenCounter
 from agentic_rag.config import EvidenceConfig
 from agentic_rag.evidence.builder import EvidencePackBuilder
 from agentic_rag.testing.conformance import make_chunk
@@ -37,20 +37,14 @@ def build(
     max_evidence: int = 6,
 ) -> EvidencePack:
     """Build a pack from chunks in rank order, and parents given as id and text."""
-    store = InMemoryParentStore()
-    records = [
-        ParentChunk(id=name, doc_id="a.md", namespace=NS, text=text)
+    records = {
+        name: ParentChunk(id=name, doc_id="a.md", namespace=NS, text=text)
         for name, text in (parents or {}).items()
-    ]
-    store.replace(NS, "a.md", records)
-    builder = EvidencePackBuilder(
-        store,
-        WhitespaceTokenCounter(),
-        anchor,
-        EvidenceConfig(max_tokens=max_tokens, max_evidence=max_evidence),
-    )
+    }
+    config = EvidenceConfig(max_tokens=max_tokens, max_evidence=max_evidence)
+    builder = EvidencePackBuilder(WhitespaceTokenCounter(), anchor, config)
     hits = [ScoredChunk(chunk, 1 / rank) for rank, chunk in enumerate(ranked, start=1)]
-    return builder.build(NS, "What is it?", hits, candidates=hits, dense=hits)
+    return builder.build("What is it?", hits, records, candidates=hits, dense=hits)
 
 
 def ids(pack: EvidencePack) -> list[str]:
@@ -163,12 +157,11 @@ def test_random_packs_stay_in_the_budget_and_never_skip_a_better_chunk() -> None
 
 def test_scores_positions_and_sources_describe_the_search() -> None:
     a, b, c = (child(name, doc_id=doc) for name, doc in [("a", "x"), ("b", "y"), ("c", "x")])
-    store = InMemoryParentStore()
-    builder = EvidencePackBuilder(store, WhitespaceTokenCounter(), anchor, EvidenceConfig())
+    builder = EvidencePackBuilder(WhitespaceTokenCounter(), anchor, EvidenceConfig())
     pack = builder.build(
-        NS,
         "What is it?",
         [ScoredChunk(c, 0.9), ScoredChunk(b, 0.7), ScoredChunk(a, 0.8)],
+        {},
         candidates=[ScoredChunk(chunk, 0.5) for chunk in (a, b, c, child("d"))],
         dense=[ScoredChunk(b, 0.6), ScoredChunk(a, -0.2)],
     )
@@ -183,8 +176,6 @@ def test_scores_positions_and_sources_describe_the_search() -> None:
 
 def test_a_similarity_over_one_by_rounding_is_one() -> None:
     hit = ScoredChunk(child("c1"), 1.0000001)
-    builder = EvidencePackBuilder(
-        InMemoryParentStore(), WhitespaceTokenCounter(), anchor, EvidenceConfig()
-    )
-    pack = builder.build("unknown", "q", [hit], candidates=[hit], dense=[hit])
+    builder = EvidencePackBuilder(WhitespaceTokenCounter(), anchor, EvidenceConfig())
+    pack = builder.build("q", [hit], {}, candidates=[hit], dense=[hit])
     assert pack.chunks[0].score == 1.0

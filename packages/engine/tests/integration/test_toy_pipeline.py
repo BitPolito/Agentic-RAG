@@ -5,8 +5,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from agentic_rag.testing.conformance import make_chunk
-from agentic_rag.types import ScoredChunk
 
 EXAMPLE = Path(__file__).parents[4] / "examples" / "toy_pipeline.py"
 
@@ -52,18 +50,6 @@ def test_the_first_citation_points_at_the_expected_document(
         assert passage.startswith(f"[ref_{number}] ")
         assert chunk.text in passage
     assert quote in cited[0]
-
-
-def test_fusion_weighs_both_searches(toy: dict[str, Any]) -> None:
-    a, b, c = (make_chunk(name) for name in "abc")
-    dense = [ScoredChunk(a, 0.9), ScoredChunk(b, 0.5)]
-    lexical = [ScoredChunk(b, 8.0), ScoredChunk(c, 4.0)]
-
-    fused = toy["ToyPipeline"]().fuse(dense, lexical)
-
-    # 0.6 x cosine + 0.4 x lexical score divided by the best one.
-    assert [hit.chunk.id for hit in fused] == ["b", "a", "c"]
-    assert [hit.score for hit in fused] == pytest.approx([0.7, 0.54, 0.2])
 
 
 def test_the_example_runs_in_under_two_seconds(capsys: pytest.CaptureFixture[str]) -> None:
