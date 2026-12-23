@@ -99,6 +99,7 @@ class ImportedName:
             In TypeScript "default" for the default export, and None for the whole module, with
             no alias when nothing gets a name, as in `import "./setup"`.
         alias: The name after `as`.
+        exported: True for `export ... from`, which gives no name to the file itself.
     """
 
     scope: str
@@ -106,6 +107,7 @@ class ImportedName:
     name: str | None
     alias: str | None
     line: int
+    exported: bool = False
 
 
 @dataclass(frozen=True)

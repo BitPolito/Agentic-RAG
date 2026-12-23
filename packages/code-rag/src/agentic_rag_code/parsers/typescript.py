@@ -312,7 +312,7 @@ def _imported_names(node: Node, scope: str) -> Iterator[ImportedName]:
         if not names:  # `import "x"` and `export * from "x"`
             names = [(None if node.type == "import_statement" else "*", None)]
         for name, alias in names:
-            yield ImportedName(scope, module, name, alias, line)
+            yield ImportedName(scope, module, name, alias, line, node.type == "export_statement")
 
 
 def _clause_names(clauses: list[Node]) -> Iterator[tuple[str | None, str | None]]:

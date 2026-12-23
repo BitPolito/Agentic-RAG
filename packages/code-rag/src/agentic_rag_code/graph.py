@@ -10,11 +10,12 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import NamedTuple, TypeAlias
+from typing import TypeAlias
 
 from agentic_rag.types import Namespace
 from pydantic import TypeAdapter
 
+from agentic_rag_code.names import MAX_CHAIN, MODULE, Ref
 from agentic_rag_code.types import (
     Edge,
     EdgeType,
@@ -25,22 +26,20 @@ from agentic_rag_code.types import (
     SymbolKind,
     symbol_id,
 )
+from agentic_rag_code.typescript_names import TypeScriptResolver
 
 FileGraph: TypeAlias = tuple[list[Symbol], list[Edge]]
 
-_MODULE = "<module>"
 _DOTTED = re.compile(r"\w+(\.\w+)*")
 # Libraries have their own, such as `hybrid_property`.
 _PROPERTY = re.compile(r"\w*property|setter|getter|deleter")
-# Longest chain of imports or base classes to follow. Generated code can have thousands.
-_MAX_CHAIN = 50
 _CLASS_METHODS = {"__new__", "__init_subclass__", "__class_getitem__"}
 
 
 def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, FileGraph]:
     """Resolve the names of a whole repository.
 
-    Only Python names are resolved. The edges of other files are unresolved, except `defines`.
+    Names never lead from Python to TypeScript, or back.
 
     Args:
         repo: First part of the symbol ids.
@@ -54,20 +53,16 @@ def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, File
     """
     TypeAdapter(Namespace).validate_python(repo)
     files = list(files)
-    resolver = _Resolver([file for file in files if file.path.endswith((".py", ".pyi"))])
-    return {file.path: _build_file(repo, file, resolver) for file in files}
-
-
-class _Ref(NamedTuple):
-    """A symbol, or an instance of the class it names."""
-
-    path: str
-    name: str
-    instance: bool = False
+    python = _Resolver([file for file in files if _is_python(file)])
+    typescript = TypeScriptResolver([file for file in files if not _is_python(file)])
+    return {
+        file.path: _build_file(repo, file, python if _is_python(file) else typescript)
+        for file in files
+    }
 
 
 # A module is the path of its file or folder without the extension: "src/pkg" and "src/pkg/a".
-_Target: TypeAlias = _Ref | str
+_Target: TypeAlias = Ref | str
 
 
 @dataclass
@@ -81,8 +76,10 @@ class _Scope:
     bound: set[str] = field(default_factory=set)
 
 
-def _build_file(repo: str, file: FileSymbols, resolver: "_Resolver") -> FileGraph:
-    def edge(scope: str, type_: EdgeType, target: _Ref | None, written: str, line: int) -> Edge:
+def _build_file(
+    repo: str, file: FileSymbols, resolver: "_Resolver | TypeScriptResolver"
+) -> FileGraph:
+    def edge(scope: str, type_: EdgeType, target: Ref | None, written: str, line: int) -> Edge:
         name = symbol_id(repo, target.path, target.name) if target else written
         source = symbol_id(repo, file.path, scope)
         return Edge(source, type_, name, line, unresolved=target is None)
@@ -95,7 +92,7 @@ def _build_file(repo: str, file: FileSymbols, resolver: "_Resolver") -> FileGrap
         if s.parent is None:
             continue
         line = s.line_start
-        this = _Ref(file.path, s.qualified_name)
+        this = Ref(file.path, s.qualified_name)
         edges.append(edge(s.parent, EdgeType.DEFINES, this, "", line))
         for base in s.bases:
             target = resolver.base(this, base)
@@ -133,54 +130,48 @@ class _Resolver:
         }
         self._all_roots = self._import_roots | set(self._roots.values())
         self._scopes = {
-            _Ref(file.path, name): scope for file in files for name, scope in _scopes(file).items()
+            Ref(file.path, name): scope for file in files for name, scope in _scopes(file).items()
         }
-        self._mros: dict[_Ref, list[_Ref]] = {}
-        self._active: set[tuple[_Ref, str]] = set()
+        self._mros: dict[Ref, list[Ref]] = {}
+        self._active: set[tuple[Ref, str]] = set()
 
-    def symbol(self, path: str, scope: str, name: str, line: int) -> _Ref | None:
+    def symbol(self, path: str, scope: str, name: str, line: int) -> Ref | None:
         """Return the function, method or class that a dotted name means in a scope."""
-        if path not in self._roots:  # not Python
-            return None
         first, *rest = name.split(".")
         target: _Target | None
         if first == "super()" and rest:
-            owner = self._method_around(_Ref(path, scope))
+            owner = self._method_around(Ref(path, scope))
             target = self._inherited(owner, rest.pop(0)) if owner else None
         else:
-            target = self._name(_Ref(path, scope), first, line)
+            target = self._name(Ref(path, scope), first, line)
         for part in rest:
             target = self._member(target, part) if target is not None else None
-        return target if isinstance(target, _Ref) and not target.instance else None
+        return target if isinstance(target, Ref) and not target.instance else None
 
-    def base(self, class_: _Ref, written: str) -> _Ref | None:
+    def base(self, class_: Ref, written: str) -> Ref | None:
         """Return the class that a base of this class means."""
-        if class_ not in self._scopes:
-            return None
         symbol = self._scopes[class_].symbol
         name = written.split("[")[0].strip()
-        target = self.symbol(class_.path, symbol.parent or _MODULE, name, symbol.line_start)
+        target = self.symbol(class_.path, symbol.parent or MODULE, name, symbol.line_start)
         if target is None or target == class_ or not self._is_class(target):
             return None
         return target
 
-    def imported(self, path: str, item: ImportedName) -> _Ref | None:
+    def imported(self, path: str, item: ImportedName) -> Ref | None:
         """Return the symbol an import names, or the module that has the name."""
-        if path not in self._roots:
-            return None
         module = self._module(path, item.module)
         if module is None:
             return None
         target = self._member(module, item.name) if item.name else module
-        if isinstance(target, _Ref):
+        if isinstance(target, Ref):
             return target
         file = self._modules.get(target or module) or self._modules.get(module)
-        return _Ref(file, _MODULE) if file else None
+        return Ref(file, MODULE) if file else None
 
-    def _is_class(self, target: _Ref) -> bool:
+    def _is_class(self, target: Ref) -> bool:
         return self._scopes[target].symbol.kind is SymbolKind.CLASS
 
-    def _name(self, start: _Ref, name: str, line: int) -> _Target | None:
+    def _name(self, start: Ref, name: str, line: int) -> _Target | None:
         ref = start
         while True:
             scope = self._scopes[ref]
@@ -194,9 +185,9 @@ class _Resolver:
                     return None if late else target
             if scope.symbol.parent is None:
                 return None
-            ref = _Ref(ref.path, scope.symbol.parent)
+            ref = Ref(ref.path, scope.symbol.parent)
 
-    def _local(self, ref: _Ref, name: str) -> tuple[bool, _Target | None]:
+    def _local(self, ref: Ref, name: str) -> tuple[bool, _Target | None]:
         """Tell if a scope has a name, and what it is when only one thing can give it."""
         scope = self._scopes[ref]
         child = scope.children.get(name)
@@ -206,13 +197,13 @@ class _Resolver:
         if sum(ways) > 1 or name in scope.bound:
             return True, None
         if child:
-            return True, _Ref(ref.path, child.qualified_name)
+            return True, Ref(ref.path, child.qualified_name)
         if parameter:
             return True, self._receiver(ref, name)
         # Two modules can import a name from each other.
         if (ref, name) in self._active:
             return False, None
-        if len(self._active) >= _MAX_CHAIN:
+        if len(self._active) >= MAX_CHAIN:
             return True, None
         self._active.add((ref, name))
         try:
@@ -225,21 +216,21 @@ class _Resolver:
         # What runs can come from a base class, or from an `import *` that is not known.
         is_class = scope.symbol.kind is SymbolKind.CLASS
         if not found and name in scope.declared and not is_class and not scope.stars:
-            return True, _Ref(ref.path, scope.declared[name].qualified_name)
+            return True, Ref(ref.path, scope.declared[name].qualified_name)
         return found, target
 
-    def _star(self, ref: _Ref, name: str) -> tuple[bool, _Target | None]:
+    def _star(self, ref: Ref, name: str) -> tuple[bool, _Target | None]:
         targets = set()
         for item in self._scopes[ref].stars if not name.startswith("_") else ():
             file = self._modules.get(self._module(ref.path, item.module) or "")
             if file is None:  # the name can come from there
                 return False, None
-            found, target = self._local(_Ref(file, _MODULE), name)
+            found, target = self._local(Ref(file, MODULE), name)
             if found:
                 targets.add(target)
         return bool(targets), targets.pop() if len(targets) == 1 else None
 
-    def _receiver(self, ref: _Ref, name: str) -> _Ref | None:
+    def _receiver(self, ref: Ref, name: str) -> Ref | None:
         """Return the class of `self` or `cls`, None for every other parameter."""
         method = self._scopes[ref].symbol
         first = method.parameters[0] == name and method.kind is SymbolKind.METHOD
@@ -247,7 +238,7 @@ class _Resolver:
             return None
         short = method.qualified_name.split(".")[-1]
         is_class = "classmethod" in method.decorators or short in _CLASS_METHODS
-        return _Ref(ref.path, method.parent, instance=not is_class)
+        return Ref(ref.path, method.parent, instance=not is_class)
 
     def _import(self, path: str, item: ImportedName) -> _Target | None:
         if item.name is None:
@@ -258,17 +249,17 @@ class _Resolver:
 
     def _member(self, target: _Target, name: str) -> _Target | None:
         """Return what `target.name` means."""
-        if isinstance(target, _Ref):
-            class_ = _Ref(target.path, target.name)
+        if isinstance(target, Ref):
+            class_ = Ref(target.path, target.name)
             return self._attribute(self._mro(class_), name) if self._is_class(class_) else None
         file = self._modules.get(target)
         if file:
-            found, member = self._local(_Ref(file, _MODULE), name)
+            found, member = self._local(Ref(file, MODULE), name)
             if found:
                 return member
         return _join(target, name)
 
-    def _attribute(self, classes: list[_Ref], name: str) -> _Target | None:
+    def _attribute(self, classes: list[Ref], name: str) -> _Target | None:
         method: ParsedSymbol | None = None
         target: _Target | None = None
         for class_ in classes:
@@ -280,38 +271,38 @@ class _Resolver:
                 method, target = scope.children.get(name), runs
                 break
             if method is None and (method := scope.declared.get(name)):
-                target = _Ref(class_.path, method.qualified_name)
+                target = Ref(class_.path, method.qualified_name)
         # Calling a property calls what it returns.
         kinds = [decorator.split(".")[-1] for decorator in method.decorators] if method else []
         return None if any(map(_PROPERTY.fullmatch, kinds)) else target
 
-    def _inherited(self, method: _Ref, name: str) -> _Target | None:
-        parent = self._scopes[method].symbol.parent or _MODULE
-        return self._attribute(self._mro(_Ref(method.path, parent))[1:], name)
+    def _inherited(self, method: Ref, name: str) -> _Target | None:
+        parent = self._scopes[method].symbol.parent or MODULE
+        return self._attribute(self._mro(Ref(method.path, parent))[1:], name)
 
-    def _method_around(self, ref: _Ref) -> _Ref | None:
+    def _method_around(self, ref: Ref) -> Ref | None:
         while True:
             symbol = self._scopes[ref].symbol
             if symbol.kind is SymbolKind.METHOD:
                 return ref
             if symbol.parent is None:
                 return None
-            ref = _Ref(ref.path, symbol.parent)
+            ref = Ref(ref.path, symbol.parent)
 
-    def _mro(self, class_: _Ref) -> list[_Ref]:
+    def _mro(self, class_: Ref) -> list[Ref]:
         """Return the order in which Python looks for an attribute.
 
         A base that is not in the repository is in the list, and has no scope.
         """
         if class_ in self._mros or class_ not in self._scopes:
             return self._mros.get(class_, [class_])
-        unknown = _Ref(class_.path, f"?{class_.name}")
-        if len(self._active) >= _MAX_CHAIN:
+        unknown = Ref(class_.path, f"?{class_.name}")
+        if len(self._active) >= MAX_CHAIN:
             return [class_, unknown]
         self._mros[class_] = [unknown]  # what a class that inherits from itself finds
         self._active.add((class_, ""))
         bases = [
-            self.base(class_, base) or _Ref(class_.path, f"?{base}")
+            self.base(class_, base) or Ref(class_.path, f"?{base}")
             for base in self._scopes[class_].symbol.bases
             if base != "object"
         ]
@@ -390,6 +381,10 @@ def _scopes(file: FileSymbols) -> dict[str, _Scope]:
         if attribute and class_ and scope.symbol.parameters[:1] == (first,):
             scopes[class_].bound.add(attribute)
     return scopes
+
+
+def _is_python(file: FileSymbols) -> bool:
+    return file.path.endswith((".py", ".pyi"))
 
 
 def _is_package(path: str) -> bool:
