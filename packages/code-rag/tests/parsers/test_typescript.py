@@ -1,3 +1,4 @@
+import time
 from textwrap import dedent
 
 import pytest
@@ -510,3 +511,21 @@ def test_a_jsx_element_can_be_cut_between_its_children() -> None:
 
 def test_a_cast_does_not_change_where_a_file_can_be_cut() -> None:
     assert depths("const a = <A>b;\nif (a) {\n  c();\n}\nd();") == [0, 0, 2, None, 0]
+
+
+def test_a_very_long_line_is_not_copied_for_each_statement() -> None:
+    source = f"x = '{'a' * 5_000_000}'; {'b(); ' * 60_000}"
+    start = time.perf_counter()
+    statement_lines(source)
+    # A copy for each statement is 300 GB.
+    assert time.perf_counter() - start < 2
+
+
+def test_a_long_chain_of_calls_keeps_only_the_end_of_its_names() -> None:
+    start = time.perf_counter()
+    found = callees("a" + ".b()" * 10_000)
+    assert time.perf_counter() - start < 5
+    assert len(found) == 10_000
+    assert found[-1] == "a.b"
+    assert found[-50] == "a.b" + "().b" * 49
+    assert found[-51] == "()" + ".b()" * 49 + ".b"

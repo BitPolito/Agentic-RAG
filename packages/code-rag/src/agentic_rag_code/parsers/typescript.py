@@ -49,6 +49,10 @@ _TARGETS = {
     "catch_clause": "parameter",
 }
 
+# Without a limit a chain of n calls has n names of up to n parts. The graph does not follow a call
+# inside a name, so the start of a longer one is of no use.
+_LONGEST_NAME = 100
+
 
 def extract(path: str, source: str) -> FileSymbols:
     r"""Read the symbols of a file, without running it.
@@ -373,7 +377,9 @@ def _loaded(call: Node) -> str:
     """Return the module of `require("module")` and `import("module")`."""
     function = call.child_by_field_name("function")
     arguments = call.child_by_field_name("arguments")
-    if function is None or arguments is None or _text(function) not in ("require", "import"):
+    if function is None or arguments is None or function.type not in ("identifier", "import"):
+        return ""
+    if _text(function) not in ("require", "import"):
         return ""
     first = arguments.named_children[0] if arguments.named_children else None
     return _unquoted(first) if first and first.type == "string" else ""
@@ -398,10 +404,13 @@ def _called(node: Node) -> Node | None:
 
 
 def _callee(called: Node) -> str:
-    """Return the dotted name of what is called, empty if no part of it has a name."""
+    """Return the dotted name of what is called, empty if no part of it has a name.
+
+    A name over the limit keeps only its end, as if what comes before had no name.
+    """
     parts: list[str] = []
     node: Node | None = called
-    while node:
+    while node and len(parts) < _LONGEST_NAME:
         node = _unwrap(node)
         if node.type in ("identifier", "this", "super", "meta_property"):
             parts.append(_text(node))
@@ -462,9 +471,11 @@ def statement_lines(source: str) -> dict[int, int]:
     lines = source.encode(errors="replace").split(b"\n")
     cuts: dict[int, int] = {}
 
-    def add(node: Node, depth: int, before: bytes = b"") -> bool:
+    def add(node: Node, depth: int, indent: bytes = rb"[ \t]*") -> bool:
         row, column = node.start_point
-        if lines[row][:column].strip(b" \t" + before):
+        # No slice: a copy for each statement is slow when a minified file is one long line.
+        start = re.match(indent, lines[row])
+        if start is None or column > start.end():
             return False
         cuts[row + 1] = depth
         return True
@@ -473,7 +484,7 @@ def statement_lines(source: str) -> dict[int, int]:
     while nodes:
         node, depth = nodes.pop()
         if node.type in _CLAUSES:
-            add(node, 2 * depth - 1, before=b"}")
+            add(node, 2 * depth - 1, indent=rb"[ \t}]*")
         parts = []
         if node.type in _BLOCKS:
             parts = node.named_children
