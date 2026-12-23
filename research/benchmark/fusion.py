@@ -355,7 +355,7 @@ def table(paths: Sequence[Path]) -> None:
     print(
         f"| option | setting | {' | '.join(METRICS)} | recall@20 difference | nDCG@10 difference |"
     )
-    print("| --- | ---: |" + " ---: |" * (len(METRICS) + 2))
+    print("| --- | ---: |" + " ---: |" * (len(METRICS) + 3))
     for row in shown:
         means = np.mean(
             [cell[row][~chosen_on[name]].mean(axis=0) for (name, _), cell in values.items()], axis=0
@@ -364,10 +364,10 @@ def table(paths: Sequence[Path]) -> None:
         mark = " (chosen)" if row[1] and chosen[row[0]] == row else ""
         print(
             f"| {row[0]} | {row[1]:g}{mark} | {numbers} "
-            f"| {difference(row, datasets, 1)} | {difference(row, datasets, 3)} |"
+            f"| {' | '.join(difference(row, datasets, metric) for metric in (0, 1, 3))} |"
         )
 
-    for metric in (3, 1):
+    for metric in (3, 1, 0):
         print(f"\n## Difference of {METRICS[metric]} for each dataset\n")
         print(f"| option | setting | {' | '.join(datasets)} |")
         print("| --- | ---: |" + " ---: |" * len(datasets))
