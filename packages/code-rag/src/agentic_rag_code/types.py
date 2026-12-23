@@ -130,6 +130,8 @@ class CallSite:
 class Binding:
     """A name given a value by something else than a definition, an import or a parameter.
 
+    In TypeScript also a name that definitions in different blocks of the same scope share.
+
     Attributes:
         scope: Qualified name of the symbol the name belongs to.
         name: As in "x = 1" or "for x in y". Dotted for an attribute, as "self.run". In
