@@ -34,7 +34,7 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["D"]
-"**/agentic_rag/testing/**" = ["D102"]
+"**/agentic_rag*/testing/**" = ["D102"]
 
 [tool.mypy]
 strict = true
@@ -57,8 +57,13 @@ root_packages = ["agentic_rag", "agentic_rag_code"]
 [[tool.importlinter.contracts]]
 name = "Types and ports never import adapters"
 type = "forbidden"
-source_modules = ["agentic_rag.types", "agentic_rag.ports"]
-forbidden_modules = ["agentic_rag.adapters"]
+source_modules = [
+    "agentic_rag.types",
+    "agentic_rag.ports",
+    "agentic_rag_code.types",
+    "agentic_rag_code.ports",
+]
+forbidden_modules = ["agentic_rag.adapters", "agentic_rag_code.adapters"]
 
 [[tool.importlinter.contracts]]
 name = "The engine never imports the code-rag extension"
