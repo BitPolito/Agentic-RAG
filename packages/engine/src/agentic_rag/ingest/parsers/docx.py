@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from docx import Document as open_docx
@@ -10,6 +11,7 @@ from docx.table import Table, _Cell, _Row
 from docx.text.paragraph import Paragraph
 from pydantic import JsonValue
 
+from agentic_rag.config import ParsingConfig
 from agentic_rag.ingest.parsers._office import open_office_file, table_text
 from agentic_rag.ingest.parsers.base import UNASSIGNED_NAMESPACE
 from agentic_rag.types import Block, BlockKind, Document
@@ -76,15 +78,18 @@ def _skipped_content(docx: Docx) -> Iterator[str]:
         yield f"text in the {name} was not extracted"
 
 
+@dataclass(frozen=True)
 class DocxParser:
     """Extracts headings, paragraphs and tables, in document order.
 
     Blocks have no page number, because a DOCX file does not store one.
     """
 
+    config: ParsingConfig = field(default_factory=ParsingConfig)
+
     def parse(self, path: Path) -> Document:
         """Parse a Word document. See `Parser.parse`."""
-        with open_office_file(path) as file:
+        with open_office_file(path, self.config) as file:
             docx = open_docx(file)
             blocks = [
                 _paragraph_block(item) if isinstance(item, Paragraph) else _table_block(item)

@@ -38,6 +38,8 @@ file -> Parser -> Document(blocks) -> Cleaner -> Chunker -> (parents, children)
      -> IngestResult(stats, section_tree, warnings)
 ```
 
+The parsers refuse a file over the limits of `ParsingConfig`: the unpacked size and the number of parts of an Office file, and the number of pages or slides. The application passes the config to each parser, and checks the size of the uploaded file itself.
+
 **Query**
 
 ```

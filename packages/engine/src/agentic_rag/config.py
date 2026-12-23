@@ -7,6 +7,20 @@ from pydantic import BaseModel, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+class ParsingConfig(BaseModel):
+    """Largest file that a parser accepts. The size of the file itself is for the caller to check.
+
+    Attributes:
+        max_unpacked_mb: Total size of the parts of an Office file, which is a ZIP archive.
+        max_parts: Number of parts of an Office file.
+        max_pages: Pages of a PDF or slides of a presentation.
+    """
+
+    max_unpacked_mb: int = 200
+    max_parts: int = 5000
+    max_pages: int = 5000
+
+
 class ChunkingConfig(BaseModel):
     """Parent and child chunk sizes, in words unless the name says tokens."""
 
@@ -67,6 +81,7 @@ class EngineConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="ARAG_", env_nested_delimiter="__")
 
+    parsing: ParsingConfig = ParsingConfig()
     chunking: ChunkingConfig = ChunkingConfig()
     retrieval: RetrievalConfig = RetrievalConfig()
     evidence: EvidenceConfig = EvidenceConfig()

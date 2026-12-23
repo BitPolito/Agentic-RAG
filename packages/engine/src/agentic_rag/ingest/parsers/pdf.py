@@ -1,12 +1,14 @@
 """PDF parser. Needs the `pdf` extra."""
 
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pymupdf
 import pymupdf4llm
 from pydantic import JsonValue
 
+from agentic_rag.config import ParsingConfig
 from agentic_rag.ingest.parsers.base import UNASSIGNED_NAMESPACE, UnreadableDocument
 from agentic_rag.types import Block, BlockKind, Document
 
@@ -29,11 +31,14 @@ def _without_other_links(text: str, page: pymupdf.Page) -> str:
     return _LINK.sub(replace, text)
 
 
+@dataclass(frozen=True)
 class PdfParser:
     """Extracts the text layer of a PDF as one Markdown block per page.
 
     Links to web pages and email addresses are kept, and any other link becomes its text.
     """
+
+    config: ParsingConfig = field(default_factory=ParsingConfig)
 
     def parse(self, path: Path) -> Document:
         """Parse a PDF. See `Parser.parse`."""
@@ -51,12 +56,19 @@ class PdfParser:
                 warnings.append("the file is damaged and was repaired, so text may be missing")
             try:
                 page_count = pdf.page_count
+                if page_count > self.config.max_pages:
+                    raise UnreadableDocument(
+                        f"{path.name}: the file has {page_count} pages, more than the "
+                        f"{self.config.max_pages} allowed"
+                    )
                 # OCR is on by default and depends on the engines installed on the machine.
                 pages = pymupdf4llm.to_markdown(pdf, page_chunks=True, use_ocr=False)
                 texts = [
                     _without_other_links(page["text"], source).strip()
                     for source, page in zip(pdf, pages, strict=True)
                 ]
+            except UnreadableDocument:
+                raise
             except Exception as error:  # MuPDF and its Python layers share no base class
                 raise UnreadableDocument(
                     f"{path.name}: the file is damaged and cannot be read ({type(error).__name__})"
