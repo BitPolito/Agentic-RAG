@@ -1,6 +1,6 @@
 # 0009. Versions and kinds in the cache port
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 
 ## Context
@@ -12,10 +12,10 @@ Issue #95 adds an adapter on Redis. An adapter can pass today's conformance suit
 **An answer can be stored after the drop.** Generation takes seconds, and a document can be deleted in the meantime. With `DictCache`:
 
 ```python
-cache.get("course", "q")   # None: request A starts and reads the old documents
-cache.drop("course")       # a document is deleted
+cache.get("course", "q")  # None: request A starts and reads the old documents
+cache.drop("course")  # a document is deleted
 cache.put("course", "q", "answer from the deleted document")  # request A ends
-cache.get("course", "q")   # "answer from the deleted document"
+cache.get("course", "q")  # "answer from the deleted document"
 ```
 
 bitcoin-academy#370 lists this as a known limit: such an answer can be served for up to 24 hours.
@@ -34,9 +34,7 @@ class Cache(Protocol):
     def get(self, namespace: Namespace, kind: str, query: str) -> str | None:
         """Return the value of this kind stored for this query or an equivalent one, else None."""
 
-    def put(
-        self, namespace: Namespace, kind: str, query: str, value: str, *, version: str
-    ) -> None:
+    def put(self, namespace: Namespace, kind: str, query: str, value: str, *, version: str) -> None:
         """Store the value. It is never returned if the namespace has changed version."""
 
     def drop(self, namespace: Namespace) -> None:
