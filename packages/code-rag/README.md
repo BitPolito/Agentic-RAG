@@ -18,6 +18,6 @@ arag-code index path/to/repository --namespace my-repo
 arag-code query "send a request with redirects" --namespace my-repo
 ```
 
-`index` can be run again at any time: it writes only the files that changed and removes those that are gone. It reads Python files, and leaves out what `.gitignore` lists, virtual environments, `node_modules`, symbolic links, generated and minified files, and files over 1 MB. The index is kept in `~/.cache/arag-code`, or in the folder given with `--index-dir`.
+`index` can be run again at any time: it writes only the files that changed and removes those that are gone. It reads Python and TypeScript files (`.py`, `.ts` and `.tsx`), and leaves out what `.gitignore` lists, virtual environments, `node_modules`, symbolic links, generated and minified files, and files over 1 MB. The index is kept in `~/.cache/arag-code`, or in the folder given with `--index-dir`.
 
 `query` prints what `CodeRetriever` finds: the best symbols, then, with an indent, what they call and what calls them. It searches by words only, and says so. Search by meaning needs a vector store that keeps its vectors on disk, which the engine does not have yet.

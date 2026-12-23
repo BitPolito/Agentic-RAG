@@ -13,7 +13,7 @@ from pydantic import TypeAdapter
 from agentic_rag_code.chunking import chunk_file
 from agentic_rag_code.files import list_files, read_source
 from agentic_rag_code.graph import build_graph
-from agentic_rag_code.parsers import python
+from agentic_rag_code.parsers import python, typescript
 from agentic_rag_code.ports import CodeGraphStore
 from agentic_rag_code.types import FileSymbols
 
@@ -24,6 +24,8 @@ _Language: TypeAlias = tuple[
 
 LANGUAGES: Mapping[str, _Language] = {
     ".py": (python.extract, python.statement_lines),
+    ".ts": (typescript.extract, typescript.statement_lines),
+    ".tsx": (typescript.extract, typescript.statement_lines),
 }
 
 # In the record of a file while its stores are being written.
