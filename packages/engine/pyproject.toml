@@ -5,7 +5,9 @@ description = "Domain-agnostic, local-first RAG engine built on ports and adapte
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = []
+dependencies = [
+    "pydantic-settings>=2.16.4",
+]
 
 [build-system]
 requires = ["hatchling"]
