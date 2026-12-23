@@ -13,7 +13,7 @@ from agentic_rag.types import (
     ParentChunk,
 )
 
-from agentic_rag_code.types import FileSymbols, ParsedSymbol, SymbolKind
+from agentic_rag_code.types import FileSymbols, ParsedSymbol, SymbolKind, symbol_id
 
 
 def chunk_file(
@@ -58,9 +58,9 @@ def chunk_file(
         return counter.count(text) <= max_tokens
 
     for symbol in file.symbols:
-        symbol_id = f"{repo}:{file.path}::{symbol.qualified_name}"
+        id_ = symbol_id(repo, file.path, symbol.qualified_name)
         text = "\n".join(lines[symbol.line_start - 1 : symbol.line_end])
-        parents.append(ParentChunk(id=symbol_id, doc_id=file.path, namespace=namespace, text=text))
+        parents.append(ParentChunk(id=id_, doc_id=file.path, namespace=namespace, text=text))
         pieces = [
             piece
             for first, last in _own_lines(symbol, file)
@@ -68,8 +68,8 @@ def chunk_file(
         ]
         chunks += [
             Chunk(
-                id=f"{symbol_id}@{index}",
-                parent_id=symbol_id,
+                id=f"{id_}@{index}",
+                parent_id=id_,
                 doc_id=file.path,
                 namespace=namespace,
                 text=text,

@@ -236,21 +236,21 @@ def statement_lines(source: str) -> dict[int, int]:
 
     A block can be cut between its statements, so `if`, `for`, `def` and the like only stay whole
     up to their colon. A low depth is a better place: it grows with the nesting, and is higher
-    where a cut would separate a header or a comment from what follows.
+    before a clause such as `else`, and between a comment and what follows it.
     """
     lines = source.split("\n")
     root = _parse(source)
     cuts: dict[int, int] = {}
     inside: set[int] = set()
 
-    def add(line: int, depth: int, *, attached: bool) -> None:
-        depth = 2 * depth + (attached or lines[line - 2].lstrip().startswith("#"))
+    def add(line: int, depth: int, *, clause: bool = False) -> None:
+        depth = 2 * depth + (clause or lines[line - 2].lstrip().startswith("#"))
         cuts[line] = min(cuts.get(line, depth), depth)
 
     # A statement or a clause such as `else`, its depth, and the line where its header starts.
     nodes = [(child, 0, child.start_point.row + 1) for child in root.named_children]
     for _, depth, line in nodes:
-        add(line, depth, attached=line == 1)
+        add(line, depth)
     while nodes:
         node, depth, first = nodes.pop()
         header_end: int | None = first
@@ -260,17 +260,19 @@ def statement_lines(source: str) -> dict[int, int]:
                 if header_end:
                     inside.update(range(first + 1, header_end + 1))
                     header_end = None
-                for index, statement in enumerate(child.named_children):
+                for statement in child.named_children:
                     line = statement.start_point.row + 1
-                    add(line, depth + 1, attached=index == 0)
+                    add(line, depth + 1)
                     nodes.append((statement, depth + 1, line))
             elif any(part.type == "block" for part in child.children):
                 if header_end is None:  # else, except and so on
-                    add(line, depth, attached=True)
+                    add(line, depth, clause=True)
                     first = line
                 # Otherwise a definition, whose header starts at its decorators.
                 nodes.append((child, depth, first))
                 header_end = None
+            elif child.type == "comment":
+                add(line, depth + 1)
             elif header_end:
                 header_end = child.end_point.row + 1
         if header_end:
