@@ -24,6 +24,7 @@ def test_defaults_match_academy() -> None:
             "lexical_weight": 0.4,
             "mmr_lambda": 0.6,
             "rrf_k": 60,
+            "fusion": "weighted",
         },
         "evidence": {"max_evidence": 6, "max_tokens": 2000},
         "generation": {},
@@ -54,3 +55,10 @@ def test_no_module_reads_the_environment_directly() -> None:
     ]
 
     assert offenders == []
+
+
+def test_an_unknown_fusion_method_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARAG_RETRIEVAL__FUSION", "rff")
+
+    with pytest.raises(ValidationError, match="fusion"):
+        EngineConfig()
