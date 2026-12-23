@@ -1,0 +1,70 @@
+"""Sample module."""
+
+from __future__ import annotations
+
+import os.path as osp
+from typing import TYPE_CHECKING
+
+from ..core import (
+    Base,
+    helper as h,
+)
+from . import *
+
+if TYPE_CHECKING:
+    from .models import User
+
+LIMIT = compute_limit()
+
+
+@register("client", retries=default_retries())
+@final
+class Client(Base, Generic[T], metaclass=make_meta()):
+    """Talks to the server.
+
+    Second line.
+    """
+
+    timeout = h(1)
+
+    class Config:
+        strict = True
+
+        def check(self): return validate(self)
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self._name = value
+
+    async def fetch(
+        self,
+        url: str = osp.join("a", "b"),
+    ) -> bytes:
+        # A comment before the docstring.
+        """Fetch a page."""
+        import json
+
+        def decode(raw):
+            return json.loads(raw)
+
+        key = lambda item: rank(item)
+        await self.session.get(url).read()
+        return ", ".join(sorted(decode(url), key=key))
+
+    # Indented like the class, so it is its last line.
+
+
+def after():
+    handlers[0].run()
+    super().close()
+
+
+def broken(:
+    never(
+
+
+class Lost

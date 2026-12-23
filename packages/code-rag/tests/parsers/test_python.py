@@ -4,7 +4,7 @@ import pytest
 from agentic_rag_code.parsers.python import extract
 from agentic_rag_code.types import CallSite, FileSymbols, ImportedName, ParsedSymbol, SymbolKind
 
-SAMPLE = (Path(__file__).parent / "data" / "sample.py.txt").read_text(encoding="utf-8")
+SAMPLE = (Path(__file__).parent / "sample.py.txt").read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
