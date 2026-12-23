@@ -42,6 +42,7 @@ Nothing is released yet. This is what works on `main` today.
 
 ### Known limits
 
+- The `pdf` extra installs PyMuPDF, which is AGPL-3.0 or commercial, while the engine is MIT. The README says what this means.
 - `SqliteVectorStore` keeps every namespace it searched in the memory of the process, about 4 KB for each vector of 1,024 dimensions. Its file must be on a local disk.
 - There is no tool yet to measure retrieval on a golden set.
 

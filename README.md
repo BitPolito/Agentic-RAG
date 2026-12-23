@@ -34,3 +34,5 @@ uv run pytest
 ## License
 
 [MIT](LICENSE)
+
+The optional `pdf` extra installs [PyMuPDF](https://pymupdf.io/licensing), which has another licence: AGPL-3.0, or a commercial one from Artifex. If you install that extra you have to follow one of the two, also when you only offer your application over a network. The rest of the engine does not need PyMuPDF: an application can leave the extra out, or register its own `Parser` for PDF files.
