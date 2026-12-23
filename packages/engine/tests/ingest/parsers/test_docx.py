@@ -1,13 +1,17 @@
+import time
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 from agentic_rag.ingest.parsers.base import UnreadableDocument
-from agentic_rag.ingest.parsers.docx import DocxParser
+from agentic_rag.ingest.parsers.docx import _TEXT_ELEMENT, DocxParser
 from agentic_rag.types import Block, BlockKind, Document
 from docx import Document as new_docx
 from docx.document import Document as Docx
 from docx.enum.style import WD_STYLE_TYPE
+from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 
 
 def parse(docx: Docx, directory: Path) -> Document:
@@ -28,10 +32,11 @@ def test_heading_levels_are_preserved(tmp_path: Path) -> None:
     ]
 
 
-def test_heading_style_without_a_number_is_level_two(tmp_path: Path) -> None:
+@pytest.mark.parametrize("style", ["Heading Appendix", "Heading 10000"])
+def test_heading_style_without_a_level_of_word_is_level_two(tmp_path: Path, style: str) -> None:
     docx = new_docx()
-    docx.styles.add_style("Heading Appendix", WD_STYLE_TYPE.PARAGRAPH)
-    docx.add_paragraph("Appendix", "Heading Appendix")
+    docx.styles.add_style(style, WD_STYLE_TYPE.PARAGRAPH)
+    docx.add_paragraph("Appendix", style)
 
     assert parse(docx, tmp_path).blocks == [Block(kind=BlockKind.HEADING, text="Appendix", level=2)]
 
@@ -54,6 +59,44 @@ def test_tables_are_kept_in_document_order(tmp_path: Path) -> None:
         Block(kind=BlockKind.PARAGRAPH, text="After"),
     ]
     assert document.metadata == {"warnings": []}
+
+
+def test_the_text_of_a_merged_cell_is_kept_once(tmp_path: Path) -> None:
+    docx = new_docx()
+    table = docx.add_table(3, 3)
+    for number, cell in enumerate(table._cells):
+        cell.text = str(number)
+    table.cell(0, 0).merge(table.cell(0, 1)).text = "wide"
+    table.cell(1, 0).merge(table.cell(2, 0)).text = "tall"
+
+    assert [block.text for block in parse(docx, tmp_path).blocks] == [
+        "| wide |  | 2 |\n| tall | 4 | 5 |\n|  | 7 | 8 |"
+    ]
+
+
+def test_a_cell_cannot_be_wider_than_a_table_of_word(tmp_path: Path) -> None:
+    docx = new_docx()
+    table = docx.add_table(1, 1)
+    table.cell(0, 0).text = "wide"
+    table.cell(0, 0)._tc.grid_span = 100_000
+
+    (block,) = parse(docx, tmp_path).blocks
+
+    assert block.text.count("wide") == 1
+    assert block.text.count("|") == 64
+
+
+def test_a_cell_can_be_merged_over_many_rows(tmp_path: Path) -> None:
+    docx = new_docx()
+    table = docx.add_table(1, 1)
+    table.cell(0, 0).text = "tall"
+    table.cell(0, 0)._tc.vMerge = "restart"
+    row = deepcopy(table._tbl.tr_lst[0])
+    row.tc_lst[0].vMerge = "continue"
+    for _ in range(1500):
+        table._tbl.append(deepcopy(row))
+
+    assert [block.text for block in parse(docx, tmp_path).blocks] == ["| tall |"]
 
 
 def test_document_without_text_is_reported(tmp_path: Path) -> None:
@@ -93,6 +136,12 @@ def test_headers_and_footers_are_reported(tmp_path: Path) -> None:
     assert parse(docx, tmp_path).metadata["warnings"] == ["text in the header was not extracted"]
 
 
+def test_side_text_is_searched_in_a_time_proportional_to_its_size() -> None:
+    start = time.perf_counter()
+    assert not _TEXT_ELEMENT.search(b"<w:t " * 40_000)
+    assert time.perf_counter() - start < 2
+
+
 def test_truncated_file_raises_a_readable_error(tmp_path: Path) -> None:
     path = tmp_path / "notes.docx"
     new_docx().save(str(path))
@@ -102,3 +151,24 @@ def test_truncated_file_raises_a_readable_error(tmp_path: Path) -> None:
         DocxParser().parse(path)
 
     assert str(error.value) == ("notes.docx: the file is corrupt or not a valid DOCX (BadZipFile)")
+
+
+def test_damage_found_while_reading_the_text_raises_a_readable_error(tmp_path: Path) -> None:
+    docx = new_docx()
+    table = docx.add_table(1, 2)
+    table.cell(0, 0).merge(table.cell(0, 1))
+    span = table._tbl.xpath(".//w:gridSpan")[0]
+    span.set(qn("w:val"), "two")
+
+    with pytest.raises(UnreadableDocument, match=r"^notes\.docx: the file is corrupt"):
+        parse(docx, tmp_path)
+
+
+def test_damage_found_while_looking_for_skipped_text_raises_a_readable_error(
+    tmp_path: Path,
+) -> None:
+    docx = new_docx()
+    docx.part.rels.get_or_add_ext_rel(RELATIONSHIP_TYPE.FOOTER, "footer.xml")
+
+    with pytest.raises(UnreadableDocument, match=r"^notes\.docx: the file is corrupt"):
+        parse(docx, tmp_path)

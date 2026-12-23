@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -218,3 +219,14 @@ def test_stored_slides_give_the_page_span() -> None:
     slide = parent(0, "Intro", None).model_copy(update={"slide": 4})
 
     assert sections_from_parents([slide]) == [Section("Intro", 1, 4, 4, ["d_p0000"])]
+
+
+def test_a_title_can_be_repeated_many_times() -> None:
+    start = time.perf_counter()
+    nodes = build_section_tree("doc", [section("Exercise", 1)] * 30_000)
+    assert time.perf_counter() - start < 10
+    assert [nodes[0].id, nodes[1].id, nodes[-1].id] == [
+        "doc/exercise",
+        "doc/exercise-2",
+        "doc/exercise-30000",
+    ]

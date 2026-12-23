@@ -1,0 +1,129 @@
+import sys
+from pathlib import Path
+
+import pytest
+from agentic_rag_code import cli
+
+
+class Command:
+    def __init__(self, folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        self.repo = folder / "repo"
+        self.repo.mkdir()
+        self.index_dir = folder / "index"
+        self._capsys = capsys
+
+    def run(self, *arguments: str) -> tuple[int, str, str]:
+        code = cli.main([*arguments, "--index-dir", str(self.index_dir)])
+        captured = self._capsys.readouterr()
+        return code, captured.out, captured.err
+
+    def index(self) -> tuple[int, str, str]:
+        return self.run("index", str(self.repo), "--namespace", "demo")
+
+    def query(self, question: str) -> tuple[int, str, str]:
+        return self.run("query", question, "--namespace", "demo")
+
+
+@pytest.fixture
+def command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Command:
+    command = Command(tmp_path, capsys)
+    (command.repo / "a.py").write_text("def apple():\n    pass\n")
+    (command.repo / "b.py").write_text(
+        "from a import apple\n\n\ndef banana():\n    '''A yellow fruit.'''\n    apple()\n"
+    )
+    return command
+
+
+def test_index_then_query(command: Command) -> None:
+    code, out, err = command.index()
+    assert (code, err) == (0, "")
+    assert out.startswith("2 files (2 written, 0 removed), 4 symbols, 4 edges (0 unresolved) in ")
+    assert command.index()[1].startswith("2 files (0 written, 0 removed)")
+
+    assert command.query("yellow") == (
+        0,
+        "demo:b.py::banana  b.py:4-6\n"
+        "  -> calls demo:a.py::apple  a.py:1-2\n"
+        "  <- defines demo:b.py::<module>  b.py:1-6\n",
+        "",
+    )
+    assert command.query("nothingliketh1s") == (0, "nothing found\n", "")
+
+
+def test_a_symbol_is_printed_once_and_long_lists_are_cut(command: Command) -> None:
+    (command.repo / "a.py").write_text("def apple():\n" + "    apple_pie = 'apple tart'\n" * 300)
+    callers = "".join(f"\n\ndef f{i:02}():\n    apple()\n" for i in range(12))
+    (command.repo / "b.py").write_text("from a import apple\n" + callers)
+    command.index()
+
+    out = command.query("tart")[1]
+
+    assert out.count("demo:a.py::apple  ") == 1
+    assert out.count("  <- calls demo:b.py::f") == 10
+    assert "  <- calls 2 more\n" in out
+
+
+def test_statements_that_are_cut_are_counted(command: Command) -> None:
+    (command.repo / "a.py").write_text("x = [\n" + "    1, 2, 3,\n" * 200 + "]\n")
+    assert command.index()[1].endswith(
+        "\n1 files have statements over 400 words, cut into several chunks\n"
+    )
+
+
+def test_errors_are_one_message(command: Command) -> None:
+    assert command.query("x") == (1, "", "arag-code: bm25: namespace 'demo' does not exist\n")
+
+    for path in command.repo.iterdir():
+        path.unlink()
+    code, out, err = command.index()
+    assert (code, out) == (1, "")
+    assert err.startswith("arag-code: no source file to index in ")
+
+    command.repo.rmdir()
+    code, _, err = command.index()
+    assert code == 1
+    assert "No such file" in err
+
+
+def test_a_missing_backend_says_what_to_install(
+    command: Command, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "agentic_rag.adapters.sql.parent_store", None)
+    assert command.index() == (
+        1,
+        "",
+        "arag-code: indexing needs the `cli` extra of agentic-rag-code\n",
+    )
+
+
+def test_an_interruption_is_not_a_traceback(
+    command: Command, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("agentic_rag_code.indexer.RepositoryIndexer.index", interrupt)
+    code, _, err = command.index()
+    assert code == 130
+    assert "continues from here" in err
+
+
+def test_text_of_the_repository_cannot_control_the_terminal(command: Command) -> None:
+    (command.repo / "\x1b[2Jc\u202e.py").write_text("def cherry():\n    pass\n")
+    (command.repo / "\x1b[31md\n.py").write_bytes(b"\xff")
+
+    err = command.index()[2]
+    out = command.query("cherry")[1]
+
+    assert err == "\\x1b[31md\\n.py: skipped, its encoding is unknown or wrong\n"
+    assert out.splitlines()[0] == "demo:\\x1b[2Jc\\u202e.py::cherry  \\x1b[2Jc\\u202e.py:1-2"
+
+
+def test_a_bad_namespace_is_refused(command: Command) -> None:
+    with pytest.raises(SystemExit):
+        command.run("query", "x", "--namespace", "../other")
+
+
+def test_the_index_is_private(command: Command) -> None:
+    command.index()
+    assert command.index_dir.stat().st_mode & 0o077 == 0

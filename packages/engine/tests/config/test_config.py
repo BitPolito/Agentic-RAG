@@ -3,7 +3,7 @@ from pathlib import Path
 
 import agentic_rag
 import pytest
-from agentic_rag.config import EngineConfig, RetrievalConfig
+from agentic_rag.config import ChunkingConfig, EngineConfig, RetrievalConfig
 from pydantic import ValidationError
 
 
@@ -62,3 +62,11 @@ def test_an_unknown_fusion_method_is_rejected(monkeypatch: pytest.MonkeyPatch) -
 
     with pytest.raises(ValidationError, match="fusion"):
         EngineConfig()
+
+
+@pytest.mark.parametrize("limit", ["child_words", "child_max_words"])
+def test_an_overlap_that_leaves_no_room_for_new_words_is_rejected(limit: str) -> None:
+    ChunkingConfig.model_validate({limit: 31, "child_overlap": 30})
+
+    with pytest.raises(ValidationError, match="child_overlap must be less than"):
+        ChunkingConfig.model_validate({limit: 30, "child_overlap": 30})

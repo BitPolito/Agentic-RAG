@@ -48,6 +48,8 @@ query -> QueryTransform* -> {VectorStore.search, LexicalIndex.search} -> Fusion
 
 A `Task` (`agentic_rag.agent.tasks`) says which prompt to use, what to search and whether the answer must cite. `run_task` runs any of them. When a task searches twice, each search gets half of the token budget.
 
+With an `AnswerCache`, `run_task` gives a stored answer back with its evidence. The key holds the question, every setting of the task and the retriever, and `setup`, where the application names what the engine cannot read, such as the models. Change `setup` when one of those changes.
+
 ## Ports
 
 The ports are:

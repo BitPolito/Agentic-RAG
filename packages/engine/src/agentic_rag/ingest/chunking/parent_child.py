@@ -4,6 +4,7 @@ import re
 from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from itertools import groupby
 
 from agentic_rag.config import ChunkingConfig
 from agentic_rag.ingest.chunking.blocks import split_blocks
@@ -15,12 +16,12 @@ _MIN_WORDS = 3  # "Page 3 of 10" has two
 _MAX_CAPTION_SHARE = 0.6
 _ATOMIC_KINDS = (BlockKind.TABLE, BlockKind.FORMULA, BlockKind.CODE)
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?=\s+[A-Z"])')
-_FIGURE_CAPTION = re.compile(r"_Figure\s+\d[\d.-]*[^_]*_", re.IGNORECASE)
+_FIGURE_CAPTION = re.compile(r"_Figure\s+\d[^_]*_", re.IGNORECASE)
 # A word, or two characters of the Chinese and Japanese scripts, which have no spaces.
 _CJK = r"[\u3040-\u30ff\u3400-\u9fff]"
 _LETTERS = re.compile(rf"{_CJK}{{2}}|(?:(?!{_CJK})[^\W\d_])+")
 # Underscores inside a word, as in OP_RETURN, are not emphasis.
-_EMPHASIS = re.compile(r"[*`]+|(?<!\w)_+|_+(?!\w)")
+_EMPHASIS = re.compile(r"[*`]+|(?<!\w)_+|(?<!_)_+(?!\w)")
 
 
 @dataclass
@@ -160,20 +161,13 @@ def _is_mostly_captions(text: str) -> bool:
 
 def _join_paragraphs(blocks: Iterable[Block]) -> Iterator[Block]:
     """Join consecutive paragraphs on the same page: a short one is not worth a chunk."""
-    previous: Block | None = None
-    for block in blocks:
-        if (
-            previous
-            and previous.kind is block.kind is BlockKind.PARAGRAPH
-            and (previous.page, previous.slide) == (block.page, block.slide)
-        ):
-            previous = previous.model_copy(update={"text": f"{previous.text}\n\n{block.text}"})
-            continue
-        if previous:
-            yield previous
-        previous = block
-    if previous:
-        yield previous
+    for (kind, _, _), group in groupby(blocks, lambda block: (block.kind, block.page, block.slide)):
+        if kind is BlockKind.PARAGRAPH:
+            first, *others = group
+            text = "\n\n".join([first.text, *(block.text for block in others)])
+            yield first.model_copy(update={"text": text})
+        else:
+            yield from group
 
 
 def _group_sentences(text: str, max_words: int, min_words: int, overlap: int = 0) -> list[str]:

@@ -5,12 +5,13 @@ The package on PyPI is compiled for the CPU. To use an NVIDIA GPU, install it wi
 """
 
 import json
+import re
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import closing
-from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
 from typing import Any
+from uuid import uuid4
 
 import llama_cpp
 from jsonschema import SchemaError
@@ -80,6 +81,7 @@ class LlamaCppLLM:
             eos_token=self._special_token(self._llama.token_eos()),
             bos_token=self._special_token(self._llama.token_bos()),
         )
+        self._marks = self._find_marks()
         self._max_output_tokens = max_output_tokens
         self._seed = seed
         self._json_corrections = json_corrections
@@ -159,6 +161,21 @@ class LlamaCppLLM:
     def _special_token(self, token: int) -> str:
         return "" if token == -1 else self._llama.detokenize([token], special=True).decode()
 
+    def _find_marks(self) -> re.Pattern[str]:
+        """Return a pattern for the tokens that give a prompt its structure."""
+        vocab = llama_cpp.llama_model_get_vocab(self._llama.model)
+        control = llama_cpp.LLAMA_TOKEN_ATTR_CONTROL | llama_cpp.LLAMA_TOKEN_ATTR_UNKNOWN
+        marks = []
+        for token in range(self._llama.n_vocab()):
+            attributes = llama_cpp.llama_vocab_get_attr(vocab, token)
+            text = llama_cpp.llama_vocab_get_text(vocab, token).decode(errors="replace")
+            # Some marks, such as those of gpt-oss, are declared as ordinary added tokens.
+            added = attributes & llama_cpp.LLAMA_TOKEN_ATTR_USER_DEFINED
+            if text and (attributes & control or (added and re.fullmatch(r"<\|.+\|>", text))):
+                marks.append(text)
+        marks.sort(key=len, reverse=True)
+        return re.compile("|".join(map(re.escape, marks)) or "(?!)")
+
     def _grammar(self, schema: dict[str, Any]) -> llama_cpp.LlamaGrammar:
         try:
             grammar = llama_cpp.LlamaGrammar.from_json_schema(json.dumps(schema), verbose=False)
@@ -173,15 +190,44 @@ class LlamaCppLLM:
         llama_cpp.llama_sampler_free(sampler)
         return grammar
 
-    def _prompt(self, messages: Sequence[Message], *, thinking: bool) -> str:
+    def _prompt(self, messages: Sequence[Message], *, thinking: bool) -> list[str]:
+        """Return the prompt, split so that every second part is a mark found in a message.
+
+        The template sees a placeholder for each of these marks, so it can still trim, move or
+        drop the text around them, and a placeholder it drops takes its mark with it.
+        """
+        key = uuid4().hex
+        found: list[str] = []
+
+        def hide(mark: re.Match[str]) -> str:
+            found.append(mark[0])
+            return f"{key}{len(found) - 1}{key}"
+
         try:
             formatted = self._format(
-                messages=[asdict(message) for message in messages], enable_thinking=thinking
+                messages=[
+                    {"role": message.role, "content": self._marks.sub(hide, message.content)}
+                    for message in messages
+                ],
+                enable_thinking=thinking,
             )
         except Exception as error:
             # Some templates refuse a system message or two user messages in a row.
             raise AgenticRagError(f"chat template: {error}", backend=BACKEND) from error
-        return str(formatted.prompt)
+        parts = re.split(rf"{key}(\d+){key}", formatted.prompt)
+        parts[1::2] = [found[int(index)] for index in parts[1::2]]
+        return parts
+
+    def _tokenize(self, parts: Sequence[str]) -> list[int]:
+        tokens: list[int] = []
+        for index, part in enumerate(parts):
+            from_message = index % 2 == 1
+            # Some tokenizers recognise a whole mark even in plain text, so it is cut in two.
+            for text in (part[:1], part[1:]) if from_message else (part,):
+                tokens += self._llama.tokenize(
+                    text.encode(), add_bos=False, special=not from_message
+                )
+        return tokens
 
     def _complete(
         self,
@@ -192,13 +238,13 @@ class LlamaCppLLM:
         """Yield what the model writes, reasoning included."""
         with self._lock:
             prompt = self._prompt(messages, thinking=options.thinking and grammar is None)
-            tokens = self._llama.tokenize(prompt.encode(), add_bos=False, special=True)
+            tokens = self._tokenize(prompt)
             if len(tokens) >= self._llama.n_ctx():
                 raise AgenticRagError(
                     f"the conversation has {len(tokens)} tokens, the context {self._llama.n_ctx()}",
                     backend=BACKEND,
                 )
-            if prompt.rstrip().endswith(OPEN) and grammar is None:
+            if prompt[-1].rstrip().endswith(OPEN) and grammar is None:
                 # Some templates open the reasoning themselves, so the model only closes it.
                 yield OPEN
             try:

@@ -176,6 +176,9 @@ def test_a_stream_that_was_never_read_has_no_place() -> None:
 
 
 def test_a_call_interrupted_while_it_waits_leaves_the_queue_in_order() -> None:
+    # A shell starts background jobs with this signal ignored, and the test would never end.
+    if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:
+        pytest.skip("SIGINT is ignored in this process")
     llm = QueuedLLM(SingleLLM())
     stream = llm.stream(ask("first"))
     next(stream)
