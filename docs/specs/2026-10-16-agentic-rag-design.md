@@ -123,7 +123,7 @@ agentic_rag/
     ├── vector/      # [faiss] or [lancedb], chosen by ADR in milestone E3
     ├── lexical/     # BM25 with JSON persistence (no pickle), injectable tokenizer/synonyms
     ├── sql/         # [sql]   ParentStore on SQLAlchemy
-    ├── cache/       # [redis] semantic cache
+    ├── cache/       # [redis] answer cache
     └── memory/      # in-memory fakes for every port (used by tests and eval smoke)
 ```
 
@@ -139,7 +139,7 @@ The signatures below are indicative. They are finalized in milestone M1.
 | `ParentStore` | `put_many(parents)`, `get_many(ids)`, `delete(doc_id)` |
 | `Reranker` | `rerank(query, candidates, k)` |
 | `LLM` | `generate(messages, **opts)`, `stream(...)`, `generate_json(messages, schema)` |
-| `Cache` | `get(namespace, query)`, `put(namespace, query, value)` |
+| `Cache` | `version(namespace)`, `get(namespace, kind, query)`, `put(namespace, kind, query, value, version)`, `drop(namespace)` |
 | `TokenCounter` | `count(text)`, aligned with the active embedder |
 
 ### 5.2 Rules
