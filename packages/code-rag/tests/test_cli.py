@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 from agentic_rag_code import cli
 
+WORDS_ONLY = "dense search skipped: arag-code: this command searches by words only\n"
+
 
 class Command:
     def __init__(self, folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -42,12 +44,25 @@ def test_index_then_query(command: Command) -> None:
 
     assert command.query("yellow") == (
         0,
-        "demo:b.py::banana  b.py:4-6\n"
-        "  -> calls demo:a.py::apple  a.py:1-2\n"
-        "  <- defines demo:b.py::<module>  b.py:1-6\n",
-        "",
+        "demo:b.py::banana  b.py:4-6\n  demo:a.py::apple  a.py:1-2\n",
+        WORDS_ONLY,
     )
-    assert command.query("nothingliketh1s") == (0, "nothing found\n", "")
+    assert command.query("nothingliketh1s") == (0, "nothing found\n", WORDS_ONLY)
+
+
+def test_query_finds_the_parts_of_a_name(command: Command) -> None:
+    (command.repo / "a.py").write_text("def readUtf8Text():\n    pass\n")
+    command.index()
+    assert command.query("utf")[1] == "demo:a.py::readUtf8Text  a.py:1-2\n"
+
+
+def test_the_best_match_is_printed_first(command: Command) -> None:
+    alike = "".join(f"def f{n}():\n    return plum_cake(plum)\n\n\n" for n in range(3))
+    other = "def other():\n    # Not like the ones above, but for one plum.\n    return 1\n"
+    (command.repo / "a.py").write_text(alike + other)
+    command.index()
+    lines = command.query("plum cake")[1].splitlines()
+    assert [line.split("::")[1].split()[0] for line in lines] == ["f0", "f1", "f2", "other"]
 
 
 def test_a_symbol_is_printed_once_and_long_lists_are_cut(command: Command) -> None:
@@ -59,8 +74,16 @@ def test_a_symbol_is_printed_once_and_long_lists_are_cut(command: Command) -> No
     out = command.query("tart")[1]
 
     assert out.count("demo:a.py::apple  ") == 1
-    assert out.count("  <- calls demo:b.py::f") == 10
-    assert "  <- calls 2 more\n" in out
+    assert out.count("  demo:b.py::f") == 10
+
+
+def test_results_that_do_not_fit_are_announced(command: Command) -> None:
+    for name in "abcde":
+        body = f"    {name} = 'plum'\n" * 260
+        (command.repo / f"{name}.py").write_text(f"def {name}():\n" + body)
+    command.index()
+    err = command.query("plum")[2]
+    assert err == WORDS_ONLY + "some results are left out, to stay under 2000 words\n"
 
 
 def test_statements_that_are_cut_are_counted(command: Command) -> None:
@@ -92,7 +115,7 @@ def test_a_missing_backend_says_what_to_install(
     assert command.index() == (
         1,
         "",
-        "arag-code: indexing needs the `cli` extra of agentic-rag-code\n",
+        "arag-code: this command needs the `cli` extra of agentic-rag-code\n",
     )
 
 
