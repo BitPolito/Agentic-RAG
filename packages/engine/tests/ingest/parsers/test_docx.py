@@ -1,0 +1,104 @@
+from pathlib import Path
+
+import pytest
+from agentic_rag.ingest.parsers.base import UnreadableDocument
+from agentic_rag.ingest.parsers.docx import DocxParser
+from agentic_rag.types import Block, BlockKind, Document
+from docx import Document as new_docx
+from docx.document import Document as Docx
+from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml import OxmlElement
+
+
+def parse(docx: Docx, directory: Path) -> Document:
+    path = directory / "notes.docx"
+    docx.save(str(path))
+    return DocxParser().parse(path)
+
+
+def test_heading_levels_are_preserved(tmp_path: Path) -> None:
+    docx = new_docx()
+    for level in range(1, 10):
+        docx.add_heading(f"Level {level}", level)
+
+    blocks = parse(docx, tmp_path).blocks
+
+    assert [(block.kind, block.text, block.level) for block in blocks] == [
+        (BlockKind.HEADING, f"Level {level}", level) for level in range(1, 10)
+    ]
+
+
+def test_heading_style_without_a_number_is_level_two(tmp_path: Path) -> None:
+    docx = new_docx()
+    docx.styles.add_style("Heading Appendix", WD_STYLE_TYPE.PARAGRAPH)
+    docx.add_paragraph("Appendix", "Heading Appendix")
+
+    assert parse(docx, tmp_path).blocks == [Block(kind=BlockKind.HEADING, text="Appendix", level=2)]
+
+
+def test_tables_are_kept_in_document_order(tmp_path: Path) -> None:
+    docx = new_docx()
+    docx.add_paragraph("Before")
+    table = docx.add_table(2, 2)
+    table.cell(0, 0).text = "Field"
+    table.cell(0, 1).text = "Size"
+    table.cell(1, 0).text = "nonce"
+    table.cell(1, 1).add_table(1, 1).cell(0, 0).text = "4 bytes"
+    docx.add_paragraph("After")
+
+    document = parse(docx, tmp_path)
+
+    assert document.blocks == [
+        Block(kind=BlockKind.PARAGRAPH, text="Before"),
+        Block(kind=BlockKind.TABLE, text="| Field | Size |\n| nonce | 4 bytes |"),
+        Block(kind=BlockKind.PARAGRAPH, text="After"),
+    ]
+    assert document.metadata == {"warnings": []}
+
+
+def test_document_without_text_is_reported(tmp_path: Path) -> None:
+    docx = new_docx()
+    docx.add_paragraph("  ")
+    docx.add_table(1, 1)
+
+    document = parse(docx, tmp_path)
+
+    assert document.blocks == []
+    assert document.metadata["warnings"] == ["the document has no extractable text"]
+
+
+@pytest.mark.parametrize("tag", ["w:sdt", "w:ins"])
+def test_text_that_python_docx_skips_is_reported(tmp_path: Path, tag: str) -> None:
+    docx = new_docx()
+    docx.add_paragraph("Visible")
+    paragraph = docx.add_paragraph("Skipped")._p
+    wrapper = OxmlElement(tag)
+    paragraph.addprevious(wrapper)
+    wrapper.append(paragraph)
+
+    document = parse(docx, tmp_path)
+
+    assert [block.text for block in document.blocks] == ["Visible"]
+    assert document.metadata["warnings"] == [
+        "text in text boxes, content controls, tracked changes or equations was not extracted"
+    ]
+
+
+def test_headers_and_footers_are_reported(tmp_path: Path) -> None:
+    docx = new_docx()
+    docx.add_paragraph("Body")
+    docx.sections[0].header.paragraphs[0].text = "Course notes"
+    docx.sections[0].footer.is_linked_to_previous = False
+
+    assert parse(docx, tmp_path).metadata["warnings"] == ["text in the header was not extracted"]
+
+
+def test_truncated_file_raises_a_readable_error(tmp_path: Path) -> None:
+    path = tmp_path / "notes.docx"
+    new_docx().save(str(path))
+    path.write_bytes(path.read_bytes()[:2000])
+
+    with pytest.raises(UnreadableDocument) as error:
+        DocxParser().parse(path)
+
+    assert str(error.value) == ("notes.docx: the file is corrupt or not a valid DOCX (BadZipFile)")
