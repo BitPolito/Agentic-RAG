@@ -5,6 +5,7 @@ parents is deleted.
 """
 
 import os
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -68,9 +69,10 @@ def test_a_document_cannot_take_the_parent_of_another(store: SqlParentStore) -> 
 
 
 def test_errors_do_not_contain_the_text_of_a_document(store: SqlParentStore) -> None:
+    text = "secret"  # not in the call below, because a traceback quotes the code
     with pytest.raises(AgenticRagError) as caught:
-        store.replace(NAMESPACE, DOC, [parent("p1", "secret")] * 2)
-    assert "secret" not in str(caught.value)
+        store.replace(NAMESPACE, DOC, [parent("p1", text)] * 2)
+    assert "secret" not in "".join(traceback.format_exception(caught.value))
 
 
 def test_parents_are_there_after_a_restart(engine: Engine) -> None:
