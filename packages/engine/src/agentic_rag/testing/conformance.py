@@ -626,46 +626,76 @@ class LLMConformance:
 class CacheConformance:
     """Rules of `Cache`."""
 
+    QUERY = "What is a seed?"
+
     @pytest.fixture
     def cache(self) -> Cache:
         """Return an empty cache."""
         raise NotImplementedError
 
+    @staticmethod
+    def put(cache: Cache, namespace: str, kind: str, query: str, value: str) -> None:
+        """Store a value under the current version."""
+        cache.put(namespace, kind, query, value, version=cache.version(namespace))
+
     @pytest.mark.parametrize("value", ['{"answer": "è 鍵"}', ""])
     def test_get_returns_the_stored_value(self, cache: Cache, value: str) -> None:
-        cache.put(NAMESPACE, "What is a seed?", value)
-        assert cache.get(NAMESPACE, "What is a seed?") == value
+        self.put(cache, NAMESPACE, "chat", self.QUERY, value)
+        assert cache.get(NAMESPACE, "chat", self.QUERY) == value
 
     def test_get_returns_none_for_an_unknown_query(self, cache: Cache) -> None:
-        assert cache.get(NAMESPACE, "What is a seed?") is None
-        cache.put(NAMESPACE, "What is a seed?", "value")
-        assert cache.get(NAMESPACE, "How long does tiramisu rest in the fridge?") is None
+        assert cache.get(NAMESPACE, "chat", self.QUERY) is None
+        self.put(cache, NAMESPACE, "chat", self.QUERY, "value")
+        assert cache.get(NAMESPACE, "chat", "How long does tiramisu rest in the fridge?") is None
 
     def test_put_overwrites(self, cache: Cache) -> None:
-        cache.put(NAMESPACE, "What is a seed?", "old")
-        cache.put(NAMESPACE, "What is a seed?", "new")
-        assert cache.get(NAMESPACE, "What is a seed?") == "new"
+        self.put(cache, NAMESPACE, "chat", self.QUERY, "old")
+        self.put(cache, NAMESPACE, "chat", self.QUERY, "new")
+        assert cache.get(NAMESPACE, "chat", self.QUERY) == "new"
 
     def test_namespaces_are_isolated(self, cache: Cache) -> None:
-        cache.put(NAMESPACE, "What is a seed?", "mine")
-        assert cache.get(OTHER_NAMESPACE, "What is a seed?") is None
-        cache.put(OTHER_NAMESPACE, "What is a seed?", "theirs")
-        assert cache.get(NAMESPACE, "What is a seed?") == "mine"
+        self.put(cache, NAMESPACE, "chat", self.QUERY, "mine")
+        assert cache.get(OTHER_NAMESPACE, "chat", self.QUERY) is None
+        self.put(cache, OTHER_NAMESPACE, "chat", self.QUERY, "theirs")
+        assert cache.get(NAMESPACE, "chat", self.QUERY) == "mine"
+
+    def test_kinds_are_isolated(self, cache: Cache) -> None:
+        self.put(cache, NAMESPACE, "chat", self.QUERY, "an explanation")
+        assert cache.get(NAMESPACE, "quiz", self.QUERY) is None
+        self.put(cache, NAMESPACE, "quiz", self.QUERY, "a quiz")
+        assert cache.get(NAMESPACE, "chat", self.QUERY) == "an explanation"
 
     def test_drop_empties_one_namespace_and_can_be_repeated(self, cache: Cache) -> None:
         cache.drop(NAMESPACE)
-        cache.put(NAMESPACE, "What is a seed?", "mine")
-        cache.put(OTHER_NAMESPACE, "What is a seed?", "theirs")
+        for kind in ("chat", "quiz"):
+            self.put(cache, NAMESPACE, kind, self.QUERY, "mine")
+        self.put(cache, OTHER_NAMESPACE, "chat", self.QUERY, "theirs")
         for _ in range(2):
             cache.drop(NAMESPACE)
-            assert cache.get(NAMESPACE, "What is a seed?") is None
-        assert cache.get(OTHER_NAMESPACE, "What is a seed?") == "theirs"
+            assert cache.get(NAMESPACE, "chat", self.QUERY) is None
+            assert cache.get(NAMESPACE, "quiz", self.QUERY) is None
+        assert cache.get(OTHER_NAMESPACE, "chat", self.QUERY) == "theirs"
 
-    def test_threads_can_write_and_read_together(self, cache: Cache) -> None:
+    def test_the_version_changes_only_with_drop(self, cache: Cache) -> None:
+        version, other = cache.version(NAMESPACE), cache.version(OTHER_NAMESPACE)
+        self.put(cache, NAMESPACE, "chat", self.QUERY, "value")
+        assert cache.version(NAMESPACE) == version
+        cache.drop(NAMESPACE)
+        assert cache.version(NAMESPACE) != version
+        assert cache.version(OTHER_NAMESPACE) == other
+
+    def test_an_answer_that_ends_after_a_drop_is_never_returned(self, cache: Cache) -> None:
+        version = cache.version(NAMESPACE)
+        cache.drop(NAMESPACE)
+        cache.put(NAMESPACE, "chat", self.QUERY, "from a deleted document", version=version)
+        assert cache.get(NAMESPACE, "chat", self.QUERY) is None
+        assert cache.version(NAMESPACE) != version
+        assert cache.get(NAMESPACE, "chat", self.QUERY) is None
+
+    def test_threads_agree_on_the_version(self, cache: Cache) -> None:
         def work(number: int) -> str | None:
-            namespace = f"course-{number}"
-            cache.put(namespace, "What is a seed?", str(number))
-            return cache.get(namespace, "What is a seed?")
+            self.put(cache, NAMESPACE, "chat", str(number), str(number))
+            return cache.get(NAMESPACE, "chat", str(number))
 
         results = in_threads([lambda n=n: work(n) for n in range(THREADS)])
         assert results == [str(number) for number in range(THREADS)]

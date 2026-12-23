@@ -11,7 +11,14 @@ from pydantic import TypeAdapter
 from agentic_rag.ingest.chunking.parent_child import ChunkedDocument
 from agentic_rag.ingest.parsers.registry import ParserRegistry
 from agentic_rag.ingest.sections import build_section_tree
-from agentic_rag.ports import Embedder, LexicalIndex, ParentStore, TokenCounter, VectorStore
+from agentic_rag.ports import (
+    Cache,
+    Embedder,
+    LexicalIndex,
+    ParentStore,
+    TokenCounter,
+    VectorStore,
+)
 from agentic_rag.types import Document, IngestResult, Namespace
 
 
@@ -45,6 +52,7 @@ class IngestPipeline:
         token_counter: Passed to the chunker. It must count like the embedder.
         on_event: Called in the thread that ingests. An exception it raises stops the
             ingestion like any other error.
+        cache: Answers made from the documents. They are dropped when a document changes.
     """
 
     parsers: ParserRegistry
@@ -56,6 +64,7 @@ class IngestPipeline:
     parent_store: ParentStore
     token_counter: TokenCounter
     on_event: Callable[[IngestEvent], None] | None = None
+    cache: Cache | None = None
 
     def ingest(self, path: Path, namespace: Namespace, doc_id: str) -> IngestResult:
         """Index a file, replacing any earlier version of the document.
@@ -64,7 +73,8 @@ class IngestPipeline:
 
         Every error is raised. Until the `indexing` event the stores are untouched. After it
         the document can be missing from some of them, but the chunks that are found always
-        match their parents. Ingest it again to complete it, or delete it.
+        match their parents. Ingest it again to complete it, or delete it. If only the cache
+        fails, the document is complete but old answers may remain: ingest it again as well.
 
         Raises:
             UnsupportedFormat: If no parser is registered for the file's extension.
@@ -91,10 +101,11 @@ class IngestPipeline:
 
         emit(IngestStage.INDEXING)
         # Ids are positions, so an old chunk would find the wrong text among the new parents.
-        self.delete(namespace, doc_id)
+        self._delete(namespace, doc_id)
         self.parent_store.replace(namespace, doc_id, chunked.parents)
         self.vector_store.replace(namespace, doc_id, chunks, vectors)
         self.lexical_index.replace(namespace, doc_id, chunks)
+        self._drop_answers(namespace)
 
         warnings = [*cast("list[str]", document.metadata.get("warnings", [])), *chunked.warnings]
         if not chunks:
@@ -116,7 +127,17 @@ class IngestPipeline:
 
     def delete(self, namespace: Namespace, doc_id: str) -> None:
         """Remove a document from every store. Safe to repeat, also after an error."""
+        self._delete(namespace, doc_id)
+        self._drop_answers(namespace)
+
+    def _delete(self, namespace: Namespace, doc_id: str) -> None:
         # Parents go last, so that the chunks still found can be expanded.
         self.vector_store.delete(namespace, doc_id)
         self.lexical_index.delete(namespace, doc_id)
         self.parent_store.delete(namespace, doc_id)
+
+    def _drop_answers(self, namespace: Namespace) -> None:
+        # Only after the last write: an answer made from the old documents must not be stored
+        # under the new version.
+        if self.cache:
+            self.cache.drop(namespace)

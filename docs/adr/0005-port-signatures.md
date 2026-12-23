@@ -228,14 +228,17 @@ class LLM(Protocol):
 class Cache(Protocol):
     """Answers to earlier queries. The caller serialises the value."""
 
-    def get(self, namespace: Namespace, query: str) -> str | None:
-        """Return the value stored for this query or an equivalent one, else None."""
+    def version(self, namespace: Namespace) -> str:
+        """Return the current version of the namespace. Read it before retrieval."""
 
-    def put(self, namespace: Namespace, query: str, value: str) -> None:
-        """Store the value for this query."""
+    def get(self, namespace: Namespace, kind: str, query: str) -> str | None:
+        """Return the value of this kind stored for this query or an equivalent one, else None."""
+
+    def put(self, namespace: Namespace, kind: str, query: str, value: str, *, version: str) -> None:
+        """Store the value. It is never returned if the namespace has changed version."""
 
     def drop(self, namespace: Namespace) -> None:
-        """Remove every entry of the namespace."""
+        """Forget every entry of the namespace, of every kind, and start a new version."""
 
 
 @runtime_checkable
@@ -253,6 +256,10 @@ class AgenticRagError(Exception):
         """Store the name of the backend that failed."""
         super().__init__(message)
         self.backend = backend
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Let pickle pass the backend, which it cannot do for a keyword argument."""
+        return partial(type(self), backend=self.backend), self.args, self.__dict__
 
 
 class BackendUnavailable(AgenticRagError):
@@ -397,5 +404,5 @@ class CodeRetriever:
 - The current QVAC HTTP contract cannot implement these ports. Besides the `DELETE` routes of ADR-0003, the worker ported in E3 needs a route to embed texts, one to store and one to search vectors, and generation routes that accept messages and return 503 when the LLM is disabled.
 - `ragSearch` in the SDK version Academy locks (0.23.0) accepts only text. Its score is 0.7 × cosine + 0.3 × keyword match, so a store that returns pure cosine will rank differently from Academy, and E3 has to measure that. The `@qvac/rag` 0.12 documentation describes search by vector with a document filter. If the worker cannot adopt it, the `qvac` adapter provides only `Embedder` and `LLM`, and Academy uses the vector store chosen in E3.
 - `Chunk` and `ParentChunk` (#10) have no symbol or line range, which the code anchors in #12 need. The `CodeRetriever` sketch also uses the symbol itself as a chunk's parent, while spec §6 uses the enclosing scope. Issue #16 has to settle both.
-- `Cache` entries become stale when a document changes. The application drops the namespace after each write; Academy does so only when a course is deleted.
+- `Cache` entries become stale when a document changes. ADR-0009 replaced the first signature of this port and makes the ingestion pipeline drop the namespace.
 - This ADR replaces the indicative table in spec §5.1. Issues #11 and #14 follow the names used here.
