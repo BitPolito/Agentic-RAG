@@ -1,0 +1,61 @@
+"""Engine configuration, read from ``ARAG_*`` variables when it is instantiated."""
+
+import math
+from typing import Self
+
+from pydantic import BaseModel, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ChunkingConfig(BaseModel):
+    """Parent and child chunk sizes, in words unless the name says tokens."""
+
+    parent_words: int = 1200
+    child_words: int = 150
+    child_overlap: int = 30
+    child_min_words: int = 25
+    child_max_words: int = 350
+    child_max_tokens: int = 400
+
+
+class RetrievalConfig(BaseModel):
+    """Candidate pool, fusion and diversity settings."""
+
+    retrieve_k: int = 20
+    top_k: int = 5
+    dense_weight: float = 0.6
+    lexical_weight: float = 0.4
+    mmr_lambda: float = 0.6
+    rrf_k: int = 60
+
+    @model_validator(mode="after")
+    def _weights_sum_to_one(self) -> Self:
+        if not math.isclose(self.dense_weight + self.lexical_weight, 1.0):
+            raise ValueError("dense_weight + lexical_weight must equal 1")
+        return self
+
+
+class EvidenceConfig(BaseModel):
+    """Evidence pack budget."""
+
+    max_evidence: int = 6
+    max_tokens: int = 2000
+
+
+class GenerationConfig(BaseModel):
+    """Generation settings; no field is defined yet."""
+
+
+class EngineConfig(BaseSettings):
+    """Complete engine configuration, passed to components by constructor.
+
+    Nested fields are set with a double underscore, for example
+    ``ARAG_RETRIEVAL__TOP_K=7``.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="ARAG_", env_nested_delimiter="__")
+
+    chunking: ChunkingConfig = ChunkingConfig()
+    retrieval: RetrievalConfig = RetrievalConfig()
+    evidence: EvidenceConfig = EvidenceConfig()
+    generation: GenerationConfig = GenerationConfig()
