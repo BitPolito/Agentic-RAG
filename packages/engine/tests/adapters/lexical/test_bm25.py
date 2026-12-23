@@ -144,6 +144,7 @@ def test_texts_queries_and_synonyms_go_through_the_same_tokenizer() -> None:
     assert found(index, "wallet") == []
 
 
-def test_a_chinese_name_can_be_a_synonym_key() -> None:
-    index = index_of("Bitcoin has a limited supply", *FILLER, synonyms={"比特币": ["bitcoin"]})
-    assert found(index, "什么是 比特币?") == ["0"]
+@pytest.mark.parametrize("name", ["比特币", "P2P取引", "Web3钱包", "宮﨑"])
+def test_a_name_in_chinese_or_japanese_can_be_a_synonym_key(name: str) -> None:
+    index = index_of("Bitcoin has a limited supply", *FILLER, synonyms={name: ["bitcoin"]})
+    assert found(index, f"{name}?") == ["0"]

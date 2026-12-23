@@ -33,8 +33,9 @@ from agentic_rag.adapters.lexical.tokenizer import tokenize
         ("比特币", ["比特币", "比特", "特币"]),
         ("人々", ["人々"]),
         ("私钥。签名・交易", ["私钥", "签名", "交易"]),
-        ("用OP_RETURN输出", ["用", "op_return", "op", "return", "输出"]),
-        ("2009年 BTCの鍵", ["2009", "年", "btc", "の鍵"]),
+        ("用OP_RETURN输出", ["用op_return输出", "用", "op_return", "op", "return", "输出"]),
+        ("2009年 BTCの鍵", ["2009年", "2009", "年", "btcの鍵", "btc", "の鍵"]),
+        ("用BIP-32", ["用bip-32", "用", "bip-32", "bip", "32"]),
         # Korean has spaces.
         ("\ube44\ud2b8\ucf54\uc778 \uc9c0\uac11", ["\ube44\ud2b8\ucf54\uc778", "\uc9c0\uac11"]),
     ],

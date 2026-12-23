@@ -11,9 +11,8 @@ _COMPOUND = re.compile(rf"{_NUMBER_PATTERN}|{_WORD_PATTERN}(?:[-./&]{_WORD_PATTE
 # Two lowercase letters, so that the plural in UTXOs is not a new word.
 _CAMEL_CASE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{2})")
 # Han, Hiragana and Katakana, with their marks of repetition and without their punctuation.
-_CJK_RUN = re.compile(
-    r"((?:(?=\w)[\u3005-\u3007\u3040-\u30ff\u3400-\u9fff\U00020000-\U0003ffff])+)"
-)
+_CJK = r"\u3005-\u3007\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"
+_CJK_RUN = re.compile(rf"((?:(?=\w)[{_CJK}])+)")
 
 
 def tokenize(text: str) -> list[str]:
@@ -26,17 +25,22 @@ def tokenize(text: str) -> list[str]:
     and then each pair of neighbours, so a word is found inside a sentence.
     """
     tokens: list[str] = []
-    # The pattern has one group, so the runs are at the odd positions.
-    for index, part in enumerate(_CJK_RUN.split(unicodedata.normalize("NFKC", text))):
-        if index % 2:
-            tokens.append(part)
-            if len(part) > 2:
-                tokens += [part[start : start + 2] for start in range(len(part) - 1)]
-            continue
-        for compound in _COMPOUND.findall(part):
-            forms = [compound]
-            for word in _WORD.findall(compound):
-                base = word.rstrip("+#")
-                forms += [word, base, *_CAMEL_CASE.sub("_", base).split("_")]
-            tokens += dict.fromkeys(form.casefold() for form in forms if form)
+    for whole in _COMPOUND.findall(unicodedata.normalize("NFKC", text)):
+        # The pattern has one group, so the runs are at the odd positions.
+        parts = _CJK_RUN.split(whole)
+        if len(parts) > 1:
+            tokens.append(whole.casefold())
+        for index, part in enumerate(parts):
+            if index % 2:
+                if part != whole:
+                    tokens.append(part)
+                if len(part) > 2:
+                    tokens += [part[start : start + 2] for start in range(len(part) - 1)]
+                continue
+            for compound in _COMPOUND.findall(part):
+                forms = [compound]
+                for word in _WORD.findall(compound):
+                    base = word.rstrip("+#")
+                    forms += [word, base, *_CAMEL_CASE.sub("_", base).split("_")]
+                tokens += dict.fromkeys(form.casefold() for form in forms if form)
     return tokens
