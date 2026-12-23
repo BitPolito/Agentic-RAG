@@ -7,6 +7,7 @@ from typing import Any, Literal
 import pytest
 from agentic_rag.adapters.lexical.bm25 import BM25Index
 from agentic_rag.adapters.memory import (
+    EchoLLM,
     HashEmbedder,
     InMemoryParentStore,
     InMemoryVectorStore,
@@ -14,8 +15,9 @@ from agentic_rag.adapters.memory import (
     WhitespaceTokenCounter,
 )
 from agentic_rag.config import EvidenceConfig, RetrievalConfig
-from agentic_rag.errors import AgenticRagError, BackendUnavailable, IndexNotFound
+from agentic_rag.errors import AgenticRagError, BackendUnavailable, IndexNotFound, LlmDisabled
 from agentic_rag.evidence.builder import EvidencePackBuilder
+from agentic_rag.retrieval.compressor import Compressor
 from agentic_rag.retrieval.hybrid import HybridRetriever, RetrievalResult
 from agentic_rag.testing.conformance import make_chunk
 from agentic_rag.types import Chunk, CitationAnchor, ParentChunk, ScoredChunk
@@ -268,3 +270,64 @@ def test_nothing_found_is_an_empty_pack(retriever: HybridRetriever) -> None:
         retriever.vector_store.delete(NS, name)
     result = retriever.retrieve(NS, "tiramisu")
     assert (result.pack.chunks, result.warnings) == ([], [])
+
+
+def test_the_transformed_question_drives_only_the_dense_search(
+    retriever: HybridRetriever, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def rerank(query: str, candidates: list[ScoredChunk]) -> list[ScoredChunk]:
+        assert query == "keys"
+        return candidates
+
+    monkeypatch.setattr(retriever.reranker, "rerank", rerank)
+    result = replace(retriever, transform=lambda text: TEXTS["block"]).retrieve(NS, "keys")
+
+    similarity = {chunk.chunk_id: chunk.score for chunk in result.pack.chunks}
+    assert similarity["block"] == pytest.approx(1)
+    # Only "keys" has the word, so without the original question it would not be here.
+    assert "keys" in similarity
+    assert result.pack.query == "keys"
+    assert result.warnings == []
+
+
+def test_without_the_transform_the_question_is_searched(retriever: HybridRetriever) -> None:
+    def broken(question: str) -> str:
+        raise LlmDisabled("no model", backend="llm")
+
+    result = replace(retriever, transform=broken).retrieve(NS, QUESTION)
+    assert result.pack == retriever.retrieve(NS, QUESTION).pack
+    assert result.warnings == ["the question is not transformed: llm: no model"]
+
+
+def test_a_transformed_question_too_long_to_embed_is_not_used(retriever: HybridRetriever) -> None:
+    result = replace(retriever, transform=lambda text: "word " * 600).retrieve(NS, QUESTION)
+    assert result.pack == retriever.retrieve(NS, QUESTION).pack
+    assert len(result.warnings) == 1
+    assert result.warnings[0].startswith("the question is not transformed: ")
+
+
+def test_a_question_too_long_to_embed_is_an_error(retriever: HybridRetriever) -> None:
+    with pytest.raises(ValueError, match="tokens"):
+        retriever.retrieve(NS, "word " * 600)
+
+
+def test_the_compressor_shortens_the_pack(retriever: HybridRetriever) -> None:
+    class First(EchoLLM):
+        def generate_json(self, *args: object, **kwargs: object) -> dict[str, Any]:
+            return {"numbers": [2]}
+
+    compressor = Compressor(First(), WhitespaceTokenCounter())
+    result = replace(retriever, compressor=compressor).retrieve(NS, QUESTION)
+    assert result.pack.deduped_passages == [
+        f"{TEXTS['seed']} After.",
+        f"Before. {TEXTS['keys']} After.",
+    ]
+    assert result.warnings == []
+
+
+def test_without_the_compressor_the_pack_is_whole(retriever: HybridRetriever) -> None:
+    llm = EchoLLM(error=LlmDisabled("no model", backend="llm"))
+    compressor = Compressor(llm, WhitespaceTokenCounter())
+    result = replace(retriever, compressor=compressor).retrieve(NS, QUESTION)
+    assert result.pack == retriever.retrieve(NS, QUESTION).pack
+    assert result.warnings == ["the evidence is not compressed: llm: no model"]
