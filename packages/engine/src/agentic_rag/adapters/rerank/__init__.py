@@ -11,8 +11,8 @@ def load_reranker(flashrank_cache: Path) -> tuple[Reranker, list[str]]:
     """Load flashrank, else the cross-encoder, else a reranker that keeps the order.
 
     Returns:
-        The reranker, and one warning for each choice that was not available. Show them with
-        the results: nothing in the results themselves tells which reranker ran.
+        The reranker, and one warning for each choice that was not available. Log them:
+        nothing in the results themselves tells which reranker ran.
     """
     warnings: list[str] = []
     try:

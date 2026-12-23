@@ -1,6 +1,7 @@
 """These tests need `TEST_REDIS_URL`, a Redis for tests only: its database is emptied."""
 
 import os
+import traceback
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -76,3 +77,10 @@ def test_an_outage_is_an_error_of_every_method() -> None:
 def test_a_cache_without_a_lifetime_is_refused() -> None:
     with pytest.raises(ConfigError, match="ttl_seconds"):
         RedisCache("redis://127.0.0.1:1", ttl_seconds=0)
+
+
+@pytest.mark.parametrize("url", ["redis://:pass/word@localhost", "pass://word@localhost"])
+def test_an_invalid_url_is_not_quoted_in_the_error(url: str) -> None:
+    with pytest.raises(ConfigError, match="URL is not valid") as caught:
+        RedisCache(url)
+    assert "'pass'" not in "".join(traceback.format_exception(caught.value))
