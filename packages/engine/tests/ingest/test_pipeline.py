@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from agentic_rag.adapters.memory import (
+    DictCache,
     HashEmbedder,
     InMemoryLexicalIndex,
     InMemoryParentStore,
@@ -57,6 +58,7 @@ class Setup:
     lexical: InMemoryLexicalIndex = field(default_factory=InMemoryLexicalIndex)
     parents: InMemoryParentStore = field(default_factory=InMemoryParentStore)
     events: list[IngestEvent] = field(default_factory=list)
+    cache: DictCache = field(default_factory=DictCache)
 
     def __post_init__(self) -> None:
         parsers = ParserRegistry()
@@ -72,6 +74,7 @@ class Setup:
             parent_store=self.parents,
             token_counter=WhitespaceTokenCounter(),
             on_event=self.events.append,
+            cache=self.cache,
         )
 
     def write(self, text: str, name: str = "file.md") -> Path:
@@ -266,6 +269,47 @@ def test_an_error_in_the_callback_stops_the_ingestion(setup: Setup, stage: str) 
     [chunk] = setup.dense()
     assert setup.sparse() == [chunk]
     assert (chunk == old.chunks[0]) is (stage != "done")
+
+
+def test_answers_are_forgotten_after_the_last_write(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found: list[tuple[int, int, int]] = []
+    drop = setup.cache.drop
+
+    def spy(namespace: str) -> None:
+        parents = setup.parents.get_many("n", ["doc_p0000"])
+        found.append((len(setup.dense()), len(setup.sparse()), len(parents)))
+        drop(namespace)
+
+    monkeypatch.setattr(setup.cache, "drop", spy)
+    versions = [setup.cache.version("n")]
+    for change in (
+        lambda: setup.pipeline.ingest(setup.write(section("Mining")), "n", "doc"),
+        lambda: setup.pipeline.delete("n", "doc"),
+    ):
+        other = setup.cache.version("other")
+        change()
+        versions.append(setup.cache.version("n"))
+        assert setup.cache.version("other") == other
+
+    assert len(set(versions)) == 3
+    assert found == [(1, 1, 1), (0, 0, 0)]
+
+
+def test_an_outage_of_the_cache_is_an_error_but_the_document_is_written(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = setup.write(section("Mining"))
+    monkeypatch.setattr(setup.cache, "drop", fail)
+    with pytest.raises(BackendUnavailable):
+        setup.pipeline.ingest(path, "n", "doc")
+    assert setup.stages() == STAGES[:5]
+    assert len(setup.dense()) == len(setup.sparse()) == 1
+
+    with pytest.raises(BackendUnavailable):
+        setup.pipeline.delete("n", "doc")
+    assert setup.dense() == setup.sparse() == []
 
 
 class AcademyTokenEstimate:
