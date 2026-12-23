@@ -1,6 +1,7 @@
 """Turns the symbols of a file into chunks to search and parents to show (ADR-0010)."""
 
 from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 
 from agentic_rag.ports import TokenCounter
@@ -53,6 +54,9 @@ def chunk_file(
     parents: list[ParentChunk] = []
     chunks: list[Chunk] = []
     broken: set[int] = set()
+    inner: defaultdict[str | None, list[ParsedSymbol]] = defaultdict(list)
+    for symbol in file.symbols:
+        inner[symbol.parent].append(symbol)
 
     def fits(text: str) -> bool:
         return counter.count(text) <= max_tokens
@@ -63,7 +67,7 @@ def chunk_file(
         parents.append(ParentChunk(id=id_, doc_id=file.path, namespace=namespace, text=text))
         pieces = [
             piece
-            for first, last in _own_lines(symbol, file)
+            for first, last in _own_lines(symbol, inner[symbol.qualified_name])
             for piece in _split(lines, first, last, cuts, fits, broken)
         ]
         chunks += [
@@ -106,14 +110,13 @@ def code_anchor(chunk: Chunk) -> CitationAnchor:
     )
 
 
-def _own_lines(symbol: ParsedSymbol, file: FileSymbols) -> Iterator[tuple[int, int]]:
-    """Return the runs of lines to index for a symbol."""
+def _own_lines(symbol: ParsedSymbol, inner: list[ParsedSymbol]) -> Iterator[tuple[int, int]]:
+    """Return the runs of lines to index for a symbol, given the symbols right inside it."""
     first = symbol.line_start
     if symbol.kind in (SymbolKind.MODULE, SymbolKind.CLASS):
-        for inner in file.symbols:
-            if inner.parent == symbol.qualified_name:
-                yield first, inner.line_start - 1
-                first = inner.line_end + 1
+        for child in inner:
+            yield first, child.line_start - 1
+            first = child.line_end + 1
     yield first, symbol.line_end
 
 

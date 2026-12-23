@@ -36,7 +36,9 @@ uv run pytest
 | import-linter | The architecture rules from ADR-0001: types and ports never import adapters; the engine never imports `agentic_rag_code`; engine modules respect the layer order. |
 | pytest | Tests with coverage. CI adds `--cov-fail-under=80`, so the build fails below 80%. Local runs do not check the threshold, so you can run part of the tests, for example `uv run pytest packages/engine/tests/types`. |
 
-The tests of the `local` adapters need a real model, so a plain `uv run pytest` skips them. The `local-models` job in CI shows how to run them.
+The tests of the `local` adapters and `test_real_models.py` need a real model, so a plain `uv run pytest` skips them. The `local-models` job in CI shows how to run them.
+
+The API reference is made from the docstrings, so a new module needs no page. `uv run --group docs mkdocs serve` shows the site while you write. CI builds it, and fails on a broken link or reference.
 
 CI runs every check on each pull request. The `quality-gate` job aggregates them, and it is the only required status check.
 
@@ -92,16 +94,17 @@ Refs #18
 1. **Open a draft early.** Open a pull request against `main` as soon as you have something to show. Keep it a draft until it is ready.
 2. **Fill in the PR template.** It covers What, Why, `Closes #<issue>`, how you verified the change, and reviewer notes.
 3. **Keep it small.** Aim for about 400 changed lines or fewer. Split anything larger.
-4. **Include eval results for retrieval changes.** If the PR changes retrieval behaviour (ingestion, chunking, search, fusion, reranking or the evidence pack), paste the `arag-eval` SUMMARY block from before and after the change.
-5. **Request review.** A review is requested automatically from `@BitPolito/ai-ml` (see `CODEOWNERS`). Move the issue to **In review**.
-6. **Address feedback with new commits.** Do not force-push a branch that is under review.
-7. **Merge.** A pull request is merged when `quality-gate` is green and it has at least one approval. Always merge with a merge commit, never squash or rebase, and delete the branch:
+4. **Update `CHANGELOG.md`** when an application that uses the packages can notice the change.
+5. **Include eval results for retrieval changes.** If the PR changes retrieval behaviour (ingestion, chunking, search, fusion, reranking or the evidence pack), paste the `arag-eval` SUMMARY block from before and after the change.
+6. **Request review.** A review is requested automatically from `@BitPolito/ai-ml` (see `CODEOWNERS`). Move the issue to **In review**.
+7. **Address feedback with new commits.** Do not force-push a branch that is under review.
+8. **Merge.** A pull request is merged when `quality-gate` is green and it has at least one approval. Always merge with a merge commit, never squash or rebase, and delete the branch:
 
    ```bash
    gh pr merge <number> --merge --delete-branch
    ```
 
-8. **Close the issue.** `Closes #<issue>` in the PR closes the issue automatically. If the PR only covers part of the issue, use `Refs #<issue>` and comment on the issue with the progress.
+9. **Close the issue.** `Closes #<issue>` in the PR closes the issue automatically. If the PR only covers part of the issue, use `Refs #<issue>` and comment on the issue with the progress.
 
 ## 7. Architecture Decision Records
 

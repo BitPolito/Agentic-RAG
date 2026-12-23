@@ -25,6 +25,8 @@ jobs:
         run: uv run ruff check .
       - name: Ruff format
         run: uv run ruff format --check .
+      - name: Documentation
+        run: uv run --locked --group docs mkdocs build
 
   typecheck:
     runs-on: ubuntu-latest
@@ -84,6 +86,52 @@ jobs:
         if: always()
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
+  install:
+    runs-on: ubuntu-latest
+    env:
+      # As in local-models.
+      CMAKE_ARGS: -DGGML_NATIVE=OFF
+      UV_PYTHON: "3.11"
+      SOURCE: git+${{ github.server_url }}/${{ github.repository }}@${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-suffix: install
+      - name: Install from git into empty projects
+        run: |
+          # check <folder of the package> <package and extras> <modules>
+          check() {
+            echo "$2: $3"
+            cd "$(mktemp -d)"
+            uv init --quiet --bare --name empty
+            uv add --quiet "$2 @ $SOURCE#subdirectory=packages/$1"
+            uv run python -c "import $3"
+          }
+          a=agentic_rag.adapters
+          check engine agentic-rag "$a.lexical.json_index, $a.memory, $a.rerank, agentic_rag.agent.tasks, agentic_rag.eval.golden, agentic_rag.generation.prompts, agentic_rag.generation.queued_llm, agentic_rag.ingest.parsers.registry, agentic_rag.ingest.pipeline, agentic_rag.retrieval.compressor, agentic_rag.retrieval.transforms"
+          check engine "agentic-rag[pdf]" agentic_rag.ingest.parsers.pdf
+          check engine "agentic-rag[office]" "agentic_rag.ingest.parsers.docx, agentic_rag.ingest.parsers.pptx"
+          check engine "agentic-rag[sql]" $a.sql.parent_store
+          check engine "agentic-rag[redis]" $a.cache.redis
+          check engine "agentic-rag[flashrank]" $a.rerank.flashrank
+          check engine "agentic-rag[cross-encoder]" $a.rerank.cross_encoder
+          check engine "agentic-rag[local]" "$a.local.embedder, $a.local.llm"
+          check engine "agentic-rag[testing]" agentic_rag.testing.conformance
+          check code-rag agentic-rag-code "agentic_rag_code.cli, agentic_rag_code.indexer, agentic_rag_code.retriever"
+          check code-rag "agentic-rag-code[testing]" agentic_rag_code.testing.conformance
+          check code-rag "agentic-rag-code[cli]" agentic_rag_code.cli
+          uv run arag-code index "$GITHUB_WORKSPACE/examples" --namespace examples --index-dir index
+          uv run arag-code query "toy pipeline" --namespace examples --index-dir index
+      - name: Install from git with pip
+        run: |
+          uv venv --quiet --seed "$RUNNER_TEMP/pip"
+          "$RUNNER_TEMP/pip/bin/python" -m pip install --quiet \
+            "agentic-rag @ $SOURCE#subdirectory=packages/engine" \
+            "agentic-rag-code @ $SOURCE#subdirectory=packages/code-rag"
+          "$RUNNER_TEMP/pip/bin/python" -c "import agentic_rag_code.retriever"
+
   local-models:
     runs-on: ubuntu-latest
     env:
@@ -124,11 +172,13 @@ jobs:
         if: steps.llm.outputs.cache-hit != 'true'
         run: uv run hf download "$LLM_REPO" "$LLM_FILE" --revision "$LLM_REVISION" --local-dir models/llm
       - name: pytest
-        run: uv run pytest --no-cov packages/engine/tests/adapters/local
+        run: >-
+          uv run pytest --no-cov packages/engine/tests/adapters/local
+          packages/engine/tests/integration/test_real_models.py
 
   quality-gate:
     if: always()
-    needs: [lint, typecheck, import-contracts, test, local-models]
+    needs: [lint, typecheck, import-contracts, test, install, local-models]
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every required job succeeded
