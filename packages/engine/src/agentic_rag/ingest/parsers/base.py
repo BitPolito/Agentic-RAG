@@ -10,7 +10,7 @@ UNASSIGNED_NAMESPACE = "unassigned"
 
 
 class UnreadableDocument(ValueError):
-    """The file is corrupt, password-protected or over a limit of `ParsingConfig`.
+    """The file is corrupt, password-protected or over a limit.
 
     The message names it without its path.
     """

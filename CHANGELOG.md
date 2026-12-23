@@ -11,6 +11,7 @@ Nothing is released yet. This is what works on `main` today.
 **`agentic-rag`**
 
 - Ingestion of PDF, DOCX and PPTX files: parsing with limits on size and pages, cleaning, parent and child chunks, and a section tree (`IngestPipeline`, extras `pdf` and `office`).
+- `ProcessParser` parses each file in its own process, with a limit of time and, on Linux, one of memory.
 - Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable, or when a chunk and its parent are from different versions of a document.
 - The keyword search finds Chinese and Japanese words inside a sentence.
 - Optional steps around the search: `Hyde` and `Rewrite` change the question, and `Compressor` shortens the evidence.
