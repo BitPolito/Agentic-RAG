@@ -7,6 +7,7 @@ dependencies = ["agentic-rag", "agentic-rag-code"]
 
 [dependency-groups]
 dev = ["agentic-rag[office,pdf,sql]", "psycopg[binary]>=3.2", "ruff", "mypy", "pytest", "pytest-cov", "import-linter"]
+local = ["agentic-rag[local]"]
 
 [tool.uv]
 package = false
