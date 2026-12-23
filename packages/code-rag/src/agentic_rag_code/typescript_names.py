@@ -1,21 +1,18 @@
 """Finds what a name means in TypeScript files."""
 
-import posixpath
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TypeAlias
 
 from agentic_rag_code.names import MAX_CHAIN, MODULE, Ref
 from agentic_rag_code.types import FileSymbols, ImportedName, ParsedSymbol, SymbolKind
+from agentic_rag_code.typescript_modules import ModuleFinder
 
 # A module is the path of its file.
 _Target: TypeAlias = Ref | str
 
-# In the order of the compiler, which takes a file before a folder.
-_SUFFIXES = (".ts", ".tsx", ".d.ts", "/index.ts", "/index.tsx", "/index.d.ts")
-_JAVASCRIPT = re.compile(r"\.jsx?$")
 _NAMESPACE = re.compile(r"(namespace|module)\s+[^\s=]")
 
 
@@ -30,9 +27,10 @@ class _Scope:
 class TypeScriptResolver:
     """Finds what a name means, with the scope rules of TypeScript."""
 
-    def __init__(self, files: list[FileSymbols]) -> None:
-        """Take every TypeScript file of the repository."""
+    def __init__(self, files: list[FileSymbols], settings: Mapping[str, str]) -> None:
+        """Take every TypeScript file of the repository, and its settings by path."""
         self._files = {file.path: file for file in files}
+        self._modules = ModuleFinder(self._files, settings)
         self._exports: dict[tuple[str, str], _Target | None] = {}
         self._scopes = {
             Ref(file.path, name): scope for file in files for name, scope in _scopes(file).items()
@@ -62,7 +60,7 @@ class TypeScriptResolver:
 
     def imported(self, path: str, item: ImportedName) -> Ref | None:
         """Return the symbol an import names, or the module that has the name."""
-        module = self._module(path, item.module)
+        module = self._modules.find(path, item.module)
         if module is None:
             return None
         target = self._export(module, item.name) if item.name else None
@@ -103,7 +101,7 @@ class TypeScriptResolver:
         return bool(imports), self._only(self._import(ref.path, item, depth) for item in imports)
 
     def _import(self, path: str, item: ImportedName, depth: int) -> _Target | None:
-        module = self._module(path, item.module)
+        module = self._modules.find(path, item.module)
         if module is None or item.name is None:
             return module
         return self._export(module, item.name, depth)
@@ -129,7 +127,7 @@ class TypeScriptResolver:
             return self._only(self._import(path, item, depth) for item in named)
         if name == "default":  # `import a from` a module with `export =`
             return self._export(path, "export=", depth)
-        modules = {self._module(path, item.module) for item in passed if item.name == "*"}
+        modules = {self._modules.find(path, item.module) for item in passed if item.name == "*"}
         return self._only({self._export(m, name, depth) for m in modules if m} - {None})
 
     def _only(self, targets: Iterable[_Target | None]) -> _Target | None:
@@ -144,21 +142,6 @@ class TypeScriptResolver:
         if not _NAMESPACE.match(scope.symbol.signature):
             return None
         return self._local(target, name, types=True)[1]
-
-    def _module(self, path: str, written: str) -> str | None:
-        """Return the file that the name of a module means."""
-        if not written.startswith("."):
-            return None
-        return self._file(posixpath.normpath(posixpath.join(posixpath.dirname(path), written)))
-
-    def _file(self, module: str) -> str | None:
-        # The compiler reads "./a.js" as "./a.ts".
-        for stem in (module, _JAVASCRIPT.sub("", module)):
-            for suffix in ("", *_SUFFIXES):
-                file = posixpath.normpath(stem + suffix)
-                if file in self._files:
-                    return file
-        return None
 
 
 def _scopes(file: FileSymbols) -> dict[str, _Scope]:

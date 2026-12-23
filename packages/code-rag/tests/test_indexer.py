@@ -108,6 +108,27 @@ def test_typescript_files_are_indexed_next_to_python(repo: Setup) -> None:
     assert repo.callers("a.py::apple") == ["repo:b.py::banana"]
 
 
+def test_typescript_imports_follow_the_settings_of_the_repository(repo: Setup) -> None:
+    (repo.root / "kiwi.ts").write_text("import { fig } from '@/fig';\nfig();\n")
+    (repo.root / "lib").mkdir()
+    (repo.root / "lib/fig.ts").write_text("export function fig() {}\n")
+    settings = repo.root / "tsconfig.json"
+    settings.write_text('{"compilerOptions": {"paths": {"@/*": ["./lib/*"]}}} // end\n')
+    assert repo.index().warnings == []
+    assert repo.callers("lib/fig.ts::fig") == ["repo:kiwi.ts::<module>"]
+
+    settings.write_bytes(b"\xe9")
+    assert [warning.split(",")[0] for warning in repo.index().warnings] == [
+        "tsconfig.json: skipped"
+    ]
+    assert repo.callers("lib/fig.ts::fig") == []
+
+
+def test_the_settings_of_typescript_are_not_read_for_python(repo: Setup) -> None:
+    (repo.root / "package.json").write_bytes(b"\xe9")
+    assert repo.index().warnings == []
+
+
 def test_unchanged_files_are_not_embedded_again(repo: Setup) -> None:
     repo.index()
     assert repo.index().written == 0
