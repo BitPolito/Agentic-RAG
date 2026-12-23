@@ -69,8 +69,7 @@ class EvidencePack(BaseModel):
         chunks: Selected chunks, deduplicated and in rank order.
         total_candidates: Number of candidates before deduplication and reranking.
         ordering: `ordering[i]` is the index `chunks[i]` had before ranking.
-        deduped_passages: Passages in rank order, as in the source. An LLM gets `context_block()`,
-            because a passage can contain a `[ref_N]` of its own.
+        deduped_passages: Passages in rank order, ready to be used as LLM context.
         truncated: True when the token budget cut the pack short.
         sources: Unique document names, in rank order.
     """
@@ -92,6 +91,8 @@ class EvidencePack(BaseModel):
         """Join the passages for an LLM prompt, numbered with citable [ref_N] markers.
 
         A marker inside a passage becomes `[ref N]`, so that each number means one passage.
+        `deduped_passages` keeps the original text: code that builds its own prompt from it has to
+        replace `CITATION_MARKER` too.
         """
         return "\n\n---\n\n".join(
             f"[ref_{i}] {CITATION_MARKER.sub(lambda marker: marker[0].replace('_', ' '), text)}"
