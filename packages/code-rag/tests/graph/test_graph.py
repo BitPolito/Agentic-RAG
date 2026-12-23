@@ -4,6 +4,7 @@ from textwrap import dedent
 import pytest
 from agentic_rag_code.adapters.sqlite import SqliteCodeGraphStore
 from agentic_rag_code.graph import build_graph
+from agentic_rag_code.parsers import typescript
 from agentic_rag_code.parsers.python import extract
 from agentic_rag_code.types import Edge, EdgeType, SymbolKind
 
@@ -425,6 +426,37 @@ def test_a_submodule_can_be_named_like_the_function_it_holds() -> None:
 
 def test_the_result_does_not_depend_on_the_order_of_the_files() -> None:
     assert build(FIXTURE) == build(dict(reversed(FIXTURE.items())))
+
+
+def test_typescript_names_are_never_resolved_with_the_rules_of_python() -> None:
+    python = {
+        "config.py": "def load(): ...",
+        "lib/api.py": "def get(): ...",
+        "main.py": "from lib.api import get\nget()",
+    }
+    source = """
+        import { load } from 'config';
+        import { get } from 'lib/api';
+        load();
+        get();
+        function own() {}
+        own();
+        @load class C extends D { own() {} field = own(); }
+        class D {}
+        """
+    files = [extract(path, text) for path, text in python.items()]
+    files += [typescript.extract(path, source) for path in ("web/a.ts", "lib/api.ts")]
+    graph = build_graph("fixture", files)
+    for path in ("web/a.ts", "lib/api.ts"):
+        edges = graph[path][1]
+        defined = targets(edges, EdgeType.DEFINES)
+        assert defined == [f"{path}::{name}" for name in ("own", "C", "C.own", "D")]
+        others = [edge for edge in edges if edge.type is not EdgeType.DEFINES]
+        assert {edge.type for edge in others} == set(EdgeType) - {EdgeType.DEFINES}
+        assert all(edge.unresolved for edge in others)
+        assert targets(edges, EdgeType.IMPORTS) == ["?config.load", "?lib/api.get"]
+    # The files in the other language change nothing for Python.
+    assert targets(graph["main.py"][1]) == ["lib/api.py::get"]
 
 
 def test_the_repository_must_be_a_slug() -> None:
