@@ -2,6 +2,7 @@
 
 import ast
 import inspect
+import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
@@ -30,6 +31,10 @@ _TARGETS = {
     "type_alias_statement": "left",
     "lambda": "parameters",
 }
+
+# Without a limit a chain of n calls has n names of up to n parts. The graph does not follow a call
+# inside a name, so the start of a longer one is of no use.
+_LONGEST_NAME = 100
 
 
 def extract(path: str, source: str) -> FileSymbols:
@@ -126,8 +131,22 @@ def _define(
                 _text(base) for base in bases if base.type not in ("keyword_argument", "comment")
             ),
             parameters=tuple(_targets(parameters)) if parameters else (),
+            type_only=_is_type_only(node),
         )
         yield symbol, body
+
+
+def _is_type_only(definition: Node) -> bool:
+    """Tell if a definition is under `if TYPE_CHECKING:` in its own scope."""
+    node = definition
+    while (parent := node.parent) and parent.type not in _DEFINITIONS:
+        condition = parent.child_by_field_name("condition")
+        if condition and parent.child_by_field_name("consequence") == node:
+            name = condition.child_by_field_name("attribute") or condition
+            if _text(name) == "TYPE_CHECKING":
+                return True
+        node = parent
+    return False
 
 
 def _bindings(node: Node, scope: ParsedSymbol) -> Iterator[Binding]:
@@ -174,10 +193,13 @@ def _imported_names(statement: Node, scope: str) -> Iterator[ImportedName]:
 
 
 def _callee(function: Node) -> str:
-    """Return the dotted name of what is called, empty if no part of it has a name."""
+    """Return the dotted name of what is called, empty if no part of it has a name.
+
+    A name over the limit keeps only its end, as if what comes before had no name.
+    """
     parts: list[str] = []
     node: Node | None = function
-    while node:
+    while node and len(parts) < _LONGEST_NAME:
         if node.type == "identifier":
             parts.append(_identifier(node))
             break
@@ -244,7 +266,9 @@ def statement_lines(source: str) -> dict[int, int]:
     inside: set[int] = set()
 
     def add(line: int, depth: int, *, clause: bool = False) -> None:
-        depth = 2 * depth + (clause or lines[line - 2].lstrip().startswith("#"))
+        # `lstrip` would copy a long line for each statement after it.
+        after_comment = re.match(r"\s*#", lines[line - 2]) is not None
+        depth = 2 * depth + (clause or after_comment)
         cuts[line] = min(cuts.get(line, depth), depth)
 
     # A statement or a clause such as `else`, its depth, and the line where its header starts.

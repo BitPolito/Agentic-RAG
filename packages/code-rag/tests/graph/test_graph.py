@@ -430,3 +430,74 @@ def test_the_result_does_not_depend_on_the_order_of_the_files() -> None:
 def test_the_repository_must_be_a_slug() -> None:
     with pytest.raises(ValueError):
         build_graph("BitPolito/Agentic-RAG", [])
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        # What runs is the inherited method.
+        ("    if TYPE_CHECKING:\n        def run(self): ...", "pkg/b.py::Base.run"),
+        ("    if typing.TYPE_CHECKING:\n        @overload\n        def run(self): ...", None),
+        ("    if x:\n        if TYPE_CHECKING:\n            def run(self): ...", None),
+        ("    if TYPE_CHECKING:\n        if x:\n            def run(self): ...", None),
+        # These run.
+        ("    if not TYPE_CHECKING:\n        def run(self): ...", "pkg/a.py::C.run"),
+        ("    if x or TYPE_CHECKING:\n        def run(self): ...", "pkg/a.py::C.run"),
+        ("    if TYPE_CHECKING: ...\n    else:\n        def run(self): ...", "pkg/a.py::C.run"),
+        ("    if TYPE_CHECKING:\n        def run(self): ...\n    run = x", "?self.run"),
+        (
+            "    def run(self): ...\n    if TYPE_CHECKING:\n        def run(self): ...",
+            "pkg/a.py::C.run#1",
+        ),
+    ],
+)
+def test_a_method_for_the_type_checker_does_not_hide_the_one_that_runs(
+    body: str, expected: str | None
+) -> None:
+    source = f"from .b import Base\nclass C(Base):\n{body}\n    def g(self):\n        self.run()"
+    b = "class Base:\n    def run(self): ..."
+    assert call_target(source, b=b) == (expected or "pkg/b.py::Base.run")
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # Nothing else has the name.
+        ("class C:\n    if TYPE_CHECKING:\n        def f(self): ...\n", "pkg/a.py::C.f"),
+        # The unknown class can have the method that runs.
+        ("class C(Absent):\n    if TYPE_CHECKING:\n        def f(self): ...\n", "?self.f"),
+        (
+            "class C:\n    if TYPE_CHECKING:\n        @property\n        def f(self): ...\n",
+            "?self.f",
+        ),
+        # The nearest of two declarations.
+        (
+            "class B:\n    if TYPE_CHECKING:\n        def f(self): ...\n"
+            "class C(B):\n    if TYPE_CHECKING:\n        def f(self): ...\n",
+            "pkg/a.py::C.f",
+        ),
+    ],
+)
+def test_a_method_only_for_the_type_checker_is_better_than_none(source: str, expected: str) -> None:
+    assert call_target(f"{source}    def g(self):\n        self.f()") == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("if TYPE_CHECKING:\n    def f(): ...\n", "pkg/a.py::f"),
+        ("if TYPE_CHECKING:\n    def f(): ...\nelse:\n    from .b import f\n", "pkg/b.py::f"),
+        ("from .b import *\nif TYPE_CHECKING:\n    def f(): ...\n", "pkg/b.py::f"),
+        ("from x import *\nif TYPE_CHECKING:\n    def f(): ...\n", "?f"),
+        ("if TYPE_CHECKING:\n    def f(): ...\nelse:\n    f = x\n", "?f"),
+    ],
+)
+def test_a_function_for_the_type_checker_gives_way_to_the_one_that_runs(
+    source: str, expected: str
+) -> None:
+    assert call_target(f"{source}def g():\n    f()", b="def f(): ...") == expected
+
+
+def test_members_of_a_class_for_the_type_checker_are_found() -> None:
+    source = "if TYPE_CHECKING:\n    class C:\n        def f(): ...\ndef g():\n    C.f()"
+    assert call_target(source) == "pkg/a.py::C.f"

@@ -13,9 +13,18 @@ from agentic_rag.retrieval.mmr import select_diverse
 from agentic_rag.types import EvidencePack, Namespace, ParentChunk, ScoredChunk, Vector
 
 
+class _QuestionTooLong(AgenticRagError):
+    """The embedder does not accept the question, but its words can still be searched."""
+
+
 @dataclass(frozen=True)
 class RetrievalResult:
-    """The evidence for a question, and what went wrong while looking for it."""
+    """The evidence for a question, and what went wrong while looking for it.
+
+    Attributes:
+        warnings: For the logs of the application. They quote the errors of the backends, which
+            can name hosts and files, so do not show them to the end user.
+    """
 
     pack: EvidencePack
     warnings: list[str]
@@ -47,6 +56,8 @@ class HybridRetriever:
 
     def retrieve(self, namespace: Namespace, question: str) -> RetrievalResult:
         """Find the evidence for a question. The pack is empty if nothing matches.
+
+        A question longer than the embedder accepts is searched only by its words.
 
         Raises:
             BackendUnavailable: If both searches failed and a retry may work.
@@ -89,10 +100,10 @@ class HybridRetriever:
     ) -> tuple[list[ScoredChunk], list[ScoredChunk]]:
         k = self.config.retrieve_k
         dense: list[ScoredChunk] = []
-        failure: BackendUnavailable | IndexNotFound | None = None
+        failure: BackendUnavailable | IndexNotFound | _QuestionTooLong | None = None
         try:
             dense = self.vector_store.search(namespace, self._embed(question, warnings), k)
-        except (BackendUnavailable, IndexNotFound) as error:
+        except (BackendUnavailable, IndexNotFound, _QuestionTooLong) as error:
             warnings.append(f"dense search skipped: {_describe(error)}")
             failure = error
         try:
@@ -117,7 +128,10 @@ class HybridRetriever:
                     return self.embedder.embed_query(transformed)
                 except ValueError as error:  # the model wrote more than the embedder accepts
                     warnings.append(f"the question is not transformed: {error}")
-        return self.embedder.embed_query(question)
+        try:
+            return self.embedder.embed_query(question)
+        except ValueError as error:
+            raise _QuestionTooLong(str(error), backend="embedder") from error
 
     def _parents(
         self, namespace: Namespace, hits: Sequence[ScoredChunk], warnings: list[str]

@@ -71,14 +71,19 @@ class IngestPipeline:
 
         A file without text replaces it too, and the result has a warning.
 
+        The caller runs one ingestion of a document at a time, and does not delete the document
+        meanwhile. The stores are written one after the other, without a lock, so two versions
+        written together can mix: a chunk of one is then shown with the text of the other.
+        Different documents can be ingested at the same time.
+
         Every error is raised. Until the `indexing` event the stores are untouched. After it
-        the document can be missing from some of them, but the chunks that are found always
-        match their parents. Ingest it again to complete it, or delete it. If only the cache
-        fails, the document is complete but old answers may remain: ingest it again as well.
+        the document can be missing from some of them, but the chunks that are found match
+        their parents. Ingest it again to complete it, or delete it. If only the cache fails,
+        the document is complete but old answers may remain: ingest it again as well.
 
         Raises:
             UnsupportedFormat: If no parser is registered for the file's extension.
-            UnreadableDocument: If the file is corrupt or password-protected.
+            UnreadableDocument: If the file is corrupt, password-protected or over a limit.
             ValueError: If the namespace is invalid.
             AgenticRagError: If a backend fails.
         """

@@ -7,7 +7,7 @@ from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 import pytest
-from agentic_rag.adapters.lexical import bm25
+from agentic_rag.adapters.lexical.bm25 import BM25Index
 from agentic_rag.adapters.lexical.json_index import JsonBM25Index
 from agentic_rag.errors import AgenticRagError, BackendUnavailable, IndexNotFound
 from agentic_rag.ports import LexicalIndex
@@ -55,7 +55,7 @@ def found(index: LexicalIndex, query: str = "key") -> list[str]:
 
 def test_scores_after_a_reload_are_the_same(tmp_path: Path) -> None:
     chunks = [make_chunk("c1", "an unspent output"), make_chunk("c2", "Chiavi \u00e8 \u9375 utxo")]
-    memory, saved = bm25.BM25Index({"utxo": ["unspent"]}), JsonBM25Index(tmp_path)
+    memory, saved = BM25Index({"utxo": ["unspent"]}), JsonBM25Index(tmp_path)
     memory.replace(NAMESPACE, DOC, chunks)
     saved.replace(NAMESPACE, DOC, chunks)
     reloaded = JsonBM25Index(tmp_path, {"utxo": ["unspent"]})
@@ -162,13 +162,14 @@ def test_a_full_disk_is_an_outage_and_leaves_the_old_version(
     assert len([path for path in tmp_path.rglob("*") if path.is_file()]) == 1
 
 
-def test_a_new_tokenizer_applies_to_the_files_of_an_older_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_new_tokenizer_applies_to_the_files_of_an_older_one(tmp_path: Path) -> None:
+    def singular(text: str) -> list[str]:
+        return [word.rstrip("s") for word in text.split()]
+
     JsonBM25Index(tmp_path).replace(NAMESPACE, DOC, [make_chunk("c1", "wallets")])
     assert found(JsonBM25Index(tmp_path), "wallet") == []
-    monkeypatch.setattr(bm25, "tokenize", lambda text: [word.rstrip("s") for word in text.split()])
-    assert found(JsonBM25Index(tmp_path), "wallet") == ["c1"]
+    assert found(JsonBM25Index(tmp_path, tokenizer=singular), "wallet") == ["c1"]
+    assert found(JsonBM25Index(tmp_path), "wallet") == []
 
 
 @pytest.mark.parametrize("content", [b"", b'[{"id": "c1"}]', b"\x00\xff"])

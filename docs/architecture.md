@@ -30,6 +30,8 @@ agentic_rag.types                          domain-neutral data model
 
 **Ingestion**
 
+The application runs one ingestion of a document at a time, and does not delete the document meanwhile, for example with one queue or one lock for each document. The engine takes no lock, because its stores can be shared by several processes. Two versions of one document written together can mix: a chunk of one is then shown with the text of the other. Ingesting the document again, alone, repairs it. Different documents can be ingested at the same time.
+
 ```
 file -> Parser -> Document(blocks) -> Cleaner -> Chunker -> (parents, children)
      -> ParentStore.replace(parents)
@@ -38,6 +40,8 @@ file -> Parser -> Document(blocks) -> Cleaner -> Chunker -> (parents, children)
      -> IngestResult(stats, section_tree, warnings)
 ```
 
+The parsers refuse a file over the limits of `ParsingConfig`: the unpacked size and the number of parts of an Office file, and the number of pages or slides. The application passes the config to each parser, and checks the size of the uploaded file itself.
+
 **Query**
 
 ```
@@ -45,6 +49,8 @@ query -> QueryTransform* -> {VectorStore.search, LexicalIndex.search} -> Fusion
       -> Reranker -> MMR -> ParentStore expansion -> EvidencePackBuilder
       -> (optional) LLM with strict citation policy -> Answer(evidence, citations)
 ```
+
+The `warnings` of a result are for the logs of the application. They quote the errors of the backends, which can name hosts and files, so an end user should get a message written by the application. The passages come from the documents: an application that renders them as Markdown or HTML has to sanitise them, like any text it did not write.
 
 A `Task` (`agentic_rag.agent.tasks`) says which prompt to use, what to search and whether the answer must cite. `run_task` runs any of them. When a task searches twice, each search gets half of the token budget.
 

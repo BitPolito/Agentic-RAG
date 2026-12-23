@@ -3,7 +3,7 @@
 import math
 import unicodedata
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import TypeAlias
 
@@ -14,6 +14,9 @@ from agentic_rag.types import Chunk, Namespace, ScoredChunk
 
 SynonymMap: TypeAlias = Mapping[str, Sequence[str]]
 """Words or phrases to search as well when a query contains the key, which is one word or name."""
+
+Tokenizer: TypeAlias = Callable[[str], list[str]]
+"""Splits a text into words. For a name with several words, the first is the whole name."""
 
 # The usual constants: term frequency saturation and length normalisation.
 K1 = 1.5
@@ -30,20 +33,21 @@ class BM25Index(DocumentStore[tuple[Chunk, Counter[str]]]):
 
     backend = "bm25"
 
-    def __init__(self, synonyms: SynonymMap | None = None) -> None:
+    def __init__(self, synonyms: SynonymMap | None = None, tokenizer: Tokenizer = tokenize) -> None:
         """Start empty, with the synonyms of the application's domain."""
         super().__init__()
+        self._tokenize = tokenizer
         self._synonyms: dict[str, list[str]] = {}
         for name, others in (synonyms or {}).items():
             # The first token of a name is the whole name.
-            word = next(iter(tokenize(name)), "")
+            word = next(iter(tokenizer(name)), "")
             if not word or word != unicodedata.normalize("NFKC", name).casefold():
                 raise ConfigError(f"synonym key {name!r} is not one word", backend=self.backend)
-            self._synonyms[word] = tokenize(" ".join(others))
+            self._synonyms[word] = tokenizer(" ".join(others))
 
     def replace(self, namespace: Namespace, doc_id: str, chunks: Sequence[Chunk]) -> None:
         """Make these the only chunks of the document."""
-        self._write(namespace, doc_id, chunks, count_words(chunks))
+        self._write(namespace, doc_id, chunks, count_words(chunks, self._tokenize))
 
     def search(
         self,
@@ -73,7 +77,7 @@ class BM25Index(DocumentStore[tuple[Chunk, Counter[str]]]):
         return top_hits(hits, k, doc_ids)
 
     def _weights(self, query: str) -> dict[str, float]:
-        words = tokenize(query)
+        words = self._tokenize(query)
         weights = dict.fromkeys(words, 1.0)
         for word in words:
             others = self._synonyms.get(word, [])
@@ -83,6 +87,8 @@ class BM25Index(DocumentStore[tuple[Chunk, Counter[str]]]):
         return weights
 
 
-def count_words(chunks: Sequence[Chunk]) -> list[tuple[Chunk, Counter[str]]]:
+def count_words(
+    chunks: Sequence[Chunk], tokenizer: Tokenizer = tokenize
+) -> list[tuple[Chunk, Counter[str]]]:
     """Return each chunk with the number of times it contains each word."""
-    return [(chunk, Counter(tokenize(chunk.text))) for chunk in chunks]
+    return [(chunk, Counter(tokenizer(chunk.text))) for chunk in chunks]

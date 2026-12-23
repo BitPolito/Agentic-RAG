@@ -1,0 +1,56 @@
+name: Vector store benchmark
+
+# Not part of CI. Start it by hand, or add the label area/benchmark to a pull request that changes
+# the benchmark.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+    paths: [research/benchmark/vector_stores.py, .github/workflows/vector-stores.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'area/benchmark'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        store:
+          - numpy
+          - faiss-flat
+          - faiss-ivf
+          - sqlite-vec
+          - sqlite-vec-plain
+          - lancedb-flat
+          - lancedb-two-commits
+          - lancedb-ivf
+        size: [10000, 100000, 500000]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: >-
+          uv run research/benchmark/vector_stores.py
+          --stores ${{ matrix.store }} --sizes ${{ matrix.size }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.store }}-${{ matrix.size }}
+          path: vector_stores.jsonl
+
+  summary:
+    if: always() && needs.measure.result != 'skipped'
+    needs: measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - run: >-
+          uv run research/benchmark/vector_stores.py --table results/*/vector_stores.jsonl
+          >> "$GITHUB_STEP_SUMMARY"
