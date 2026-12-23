@@ -70,6 +70,7 @@ class ParsedSymbol:
             also the interfaces after `implements`.
         parameters: Names of the parameters in order, without stars. A pattern gives the names
             inside it.
+        type_only: True under `if TYPE_CHECKING:`, where it exists only for the type checker.
     """
 
     kind: SymbolKind
@@ -82,6 +83,7 @@ class ParsedSymbol:
     decorators: tuple[str, ...] = ()
     bases: tuple[str, ...] = ()
     parameters: tuple[str, ...] = ()
+    type_only: bool = False
 
 
 @dataclass(frozen=True)

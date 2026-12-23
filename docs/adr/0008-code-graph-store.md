@@ -71,6 +71,8 @@ In TypeScript, a type or a namespace can share the name of a function or a class
 
 Two costs follow. The getter of a property that also has a setter is `C.x#1`. And adding a second definition gives the plain name to the new one, which only matters to those who saved an id, such as a benchmark with gold symbols.
 
+A definition under `if TYPE_CHECKING:` keeps its node and its id, but it does not run. A call leads to it only when nothing else in the repository can have the name (#127).
+
 Ids are never taken apart. The path and the name are fields of the node.
 
 The alternative is to add the line number to every id. It is always unique, but any edit above a symbol would change its id and break the edges that arrive from other files.
