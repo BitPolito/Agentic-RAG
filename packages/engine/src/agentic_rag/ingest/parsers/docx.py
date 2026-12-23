@@ -73,13 +73,14 @@ class DocxParser:
 
     def parse(self, path: Path) -> Document:
         """Parse a Word document. See `Parser.parse`."""
-        docx = open_office_file(path, open_docx)
-        blocks = [
-            _paragraph_block(item) if isinstance(item, Paragraph) else _table_block(item)
-            for item in docx.iter_inner_content()
-        ]
+        with open_office_file(path) as file:
+            docx = open_docx(file)
+            blocks = [
+                _paragraph_block(item) if isinstance(item, Paragraph) else _table_block(item)
+                for item in docx.iter_inner_content()
+            ]
+            warnings: list[JsonValue] = list(_skipped_content(docx))
         blocks = [block for block in blocks if block.text]
-        warnings: list[JsonValue] = list(_skipped_content(docx))
         if not blocks:
             warnings.append("the document has no extractable text")
 

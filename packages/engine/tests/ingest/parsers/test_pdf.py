@@ -90,3 +90,16 @@ def test_password_protected_file_raises_a_readable_error(tmp_path: Path) -> None
         PdfParser().parse(path)
 
     assert str(error.value) == "locked.pdf: the file is password-protected"
+
+
+@pytest.mark.parametrize("kids", [b"", b"2 0 R"], ids=["no pages", "a loop"])
+def test_damaged_page_tree_raises_a_readable_error(tmp_path: Path, kids: bytes) -> None:
+    path = tmp_path / "broken.pdf"
+    path.write_bytes(
+        b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n"
+        b"2 0 obj\n<</Type/Pages/Count 1/Kids[" + kids + b"]>>\nendobj\n"
+        b"trailer\n<</Root 1 0 R>>\n%%EOF"
+    )
+
+    with pytest.raises(UnreadableDocument, match=r"^broken\.pdf: the file is "):
+        PdfParser().parse(path)

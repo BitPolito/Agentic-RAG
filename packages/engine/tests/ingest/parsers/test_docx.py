@@ -7,7 +7,9 @@ from agentic_rag.types import Block, BlockKind, Document
 from docx import Document as new_docx
 from docx.document import Document as Docx
 from docx.enum.style import WD_STYLE_TYPE
+from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 
 
 def parse(docx: Docx, directory: Path) -> Document:
@@ -102,3 +104,24 @@ def test_truncated_file_raises_a_readable_error(tmp_path: Path) -> None:
         DocxParser().parse(path)
 
     assert str(error.value) == ("notes.docx: the file is corrupt or not a valid DOCX (BadZipFile)")
+
+
+def test_damage_found_while_reading_the_text_raises_a_readable_error(tmp_path: Path) -> None:
+    docx = new_docx()
+    table = docx.add_table(1, 2)
+    table.cell(0, 0).merge(table.cell(0, 1))
+    span = table._tbl.xpath(".//w:gridSpan")[0]
+    span.set(qn("w:val"), "two")
+
+    with pytest.raises(UnreadableDocument, match=r"^notes\.docx: the file is corrupt"):
+        parse(docx, tmp_path)
+
+
+def test_damage_found_while_looking_for_skipped_text_raises_a_readable_error(
+    tmp_path: Path,
+) -> None:
+    docx = new_docx()
+    docx.part.rels.get_or_add_ext_rel(RELATIONSHIP_TYPE.FOOTER, "footer.xml")
+
+    with pytest.raises(UnreadableDocument, match=r"^notes\.docx: the file is corrupt"):
+        parse(docx, tmp_path)
