@@ -6,7 +6,7 @@ from pathlib import Path
 
 from docx import Document as open_docx
 from docx.document import Document as Docx
-from docx.table import Table, _Cell
+from docx.table import Table, _Cell, _Row
 from docx.text.paragraph import Paragraph
 from pydantic import JsonValue
 
@@ -22,7 +22,8 @@ _SKIPPED_TEXT = (
     + ")]]"
 )
 _SIDE_PARTS = ("header", "footer", "footnotes", "endnotes")
-_TEXT_ELEMENT = re.compile(rb"<w:t(?: [^>]*)?>\s*[^<\s]")
+_TEXT_ELEMENT = re.compile(rb"<w:t(?: [^<>]*)?>\s*[^<\s]")
+_MAX_COLUMNS = 63  # of a table in Word
 
 
 def _cell_texts(cell: _Cell) -> Iterator[str]:
@@ -31,13 +32,22 @@ def _cell_texts(cell: _Cell) -> Iterator[str]:
             yield item.text
         else:
             for row in item.rows:
-                for nested in row.cells:
-                    yield from _cell_texts(nested)
+                yield from _row_texts(row)
+
+
+def _row_texts(row: _Row) -> Iterator[str]:
+    """Return one text per column. A merged cell has its text in the first one only.
+
+    `row.cells` would repeat the text in every row and column that the cell covers.
+    """
+    for tc in row._tr.tc_lst:
+        is_covered = tc.vMerge == "continue"
+        yield "" if is_covered else " ".join(_cell_texts(_Cell(tc, row.table)))
+        yield from [""] * (min(tc.grid_span, _MAX_COLUMNS) - 1)
 
 
 def _table_block(table: Table) -> Block:
-    rows = ([" ".join(_cell_texts(cell)) for cell in row.cells] for row in table.rows)
-    return Block(kind=BlockKind.TABLE, text=table_text(rows))
+    return Block(kind=BlockKind.TABLE, text=table_text(map(_row_texts, table.rows)))
 
 
 def _paragraph_block(paragraph: Paragraph) -> Block:
@@ -46,7 +56,8 @@ def _paragraph_block(paragraph: Paragraph) -> Block:
     if not style.startswith("Heading"):
         return Block(kind=BlockKind.PARAGRAPH, text=text)
     number = style.split()[-1]
-    level = int(number) if number.isdecimal() else 2
+    # Word has nine levels.
+    level = int(number) if len(number) == 1 and number.isdecimal() else 2
     return Block(kind=BlockKind.HEADING, text=text, level=level)
 
 
