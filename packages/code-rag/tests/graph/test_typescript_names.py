@@ -316,6 +316,7 @@ export const Both = x;
         ("class C { f() {} static g() { this.f() } }", "?this.f"),
         ("class C { f() {} static f() {} static g() { this.f() } }", "src/a.ts::C.f"),
         ("class C { static f() {} f() {} static g() { this.f() } }", "src/a.ts::C.f#1"),
+        ("class C { f = () => 1; static f = () => 2; g() { this.f() } }", "src/a.ts::C.f#1"),
         ("class C { static f() {} } C.f()", "src/a.ts::C.f"),
         ("class C { public static async f() {} } C.f()", "src/a.ts::C.f"),
         ("class C { static D = class {} } new C.D()", "src/a.ts::C.D"),
