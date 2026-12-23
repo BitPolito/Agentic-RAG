@@ -1,12 +1,13 @@
 """Embedder and token counter on sentence-transformers models. Needs the `local` extra."""
 
+import math
 from collections.abc import Sequence
 from threading import Lock
 from typing import Literal
 
 from sentence_transformers import SentenceTransformer
 
-from agentic_rag.errors import BackendUnavailable
+from agentic_rag.errors import BackendUnavailable, ConfigError
 from agentic_rag.types import Vector
 
 
@@ -30,11 +31,15 @@ class SentenceTransformerEmbedder:
 
         Raises:
             BackendUnavailable: If the model cannot be downloaded or loaded.
+            ConfigError: If the model does not say how long a text can be.
         """
         try:
             self._model = SentenceTransformer(model_name)
         except Exception as error:
             raise BackendUnavailable(str(error), backend="sentence-transformers") from error
+        # None for a bag of words, infinite for static embeddings.
+        if self._model.max_seq_length in (None, math.inf):
+            raise ConfigError(f"{model_name} has no token limit", backend="sentence-transformers")
         published = self._model.prompts
         # encode_document ignores a published "passage" prompt, so the choice is made here.
         self._prefixes = {
