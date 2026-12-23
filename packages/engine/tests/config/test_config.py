@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 def test_defaults_match_academy() -> None:
     assert EngineConfig().model_dump() == {
+        "parsing": {"max_unpacked_mb": 200, "max_parts": 5000, "max_pages": 5000},
         "chunking": {
             "parent_words": 1200,
             "child_words": 150,
