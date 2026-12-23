@@ -18,3 +18,10 @@ uv run research/benchmark/vector_stores.py
 uv run research/benchmark/fusion.py --dataset scifact --model arctic --out scifact-arctic.json
 uv run research/benchmark/fusion.py --table *.json
 ```
+
+`code_embeddings.py` compares embedding models, and BM25, on finding code from a question in plain words, for issue #170. The workflow `code-embeddings.yml` runs all the parts and prints the tables. One part needs Linux, because it reads the name of the processor from `/proc`:
+
+```bash
+uv run research/benchmark/code_embeddings.py --dataset cosqa --model arctic --out cosqa-arctic.json
+uv run research/benchmark/code_embeddings.py --table *.json
+```

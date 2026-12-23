@@ -1,0 +1,46 @@
+name: Code embeddings benchmark
+
+# Not part of CI. Start it by hand, or add the label area/benchmark to a pull request that changes
+# the benchmark.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+    paths: [research/benchmark/code_embeddings.py, .github/workflows/code-embeddings.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'area/benchmark'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [cosqa, javascript, typescript]
+        model: [arctic, granite, coderank, gte, crow, qwen, bm25]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: >-
+          uv run research/benchmark/code_embeddings.py --dataset ${{ matrix.dataset }}
+          --model ${{ matrix.model }} --out ${{ matrix.dataset }}-${{ matrix.model }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.dataset }}-${{ matrix.model }}
+          path: ${{ matrix.dataset }}-${{ matrix.model }}.json
+
+  summary:
+    needs: measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - run: >-
+          uv run research/benchmark/code_embeddings.py --table results/*/*.json
+          | tee -a "$GITHUB_STEP_SUMMARY"
