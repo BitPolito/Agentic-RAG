@@ -16,3 +16,4 @@ Each ADR records one significant decision: its context, the decision itself, and
 | [0007](0007-task-graph-model.md) | Task graph model | Accepted |
 | [0008](0008-code-graph-store.md) | Code graph model and CodeGraphStore port | Accepted |
 | [0009](0009-cache-port-versions.md) | Versions and kinds in the cache port | Accepted |
+| [0010](0010-code-chunks.md) | Line range and parent of a code chunk | Accepted |
