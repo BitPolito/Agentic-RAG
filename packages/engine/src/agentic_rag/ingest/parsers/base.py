@@ -24,6 +24,7 @@ class Parser(Protocol):
         extracted is listed in `metadata["warnings"]`.
 
         Raises:
-            UnreadableDocument: If the file is corrupt or password-protected.
+            UnreadableDocument: If the file is corrupt or password-protected, wherever in the
+                file the damage is.
         """
         ...

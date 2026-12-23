@@ -24,12 +24,17 @@ class PdfParser:
         with pdf:
             if pdf.needs_pass:
                 raise UnreadableDocument(f"{path.name}: the file is password-protected")
-            page_count = pdf.page_count
             warnings: list[JsonValue] = []
             if pdf.is_repaired:
                 warnings.append("the file is damaged and was repaired, so text may be missing")
-            # OCR is on by default and depends on the engines installed on the machine.
-            pages = pymupdf4llm.to_markdown(pdf, page_chunks=True, use_ocr=False)
+            try:
+                page_count = pdf.page_count
+                # OCR is on by default and depends on the engines installed on the machine.
+                pages = pymupdf4llm.to_markdown(pdf, page_chunks=True, use_ocr=False)
+            except Exception as error:  # MuPDF and its Python layers share no base class
+                raise UnreadableDocument(
+                    f"{path.name}: the file is damaged and cannot be read ({type(error).__name__})"
+                ) from error
 
         blocks = []
         for number, page in enumerate(pages, start=1):

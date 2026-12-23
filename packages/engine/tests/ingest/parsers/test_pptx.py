@@ -132,3 +132,12 @@ def test_unreadable_file_raises_a_readable_error(
         PptxParser().parse(path)
 
     assert str(error.value) == f"deck.pptx: {reason}"
+
+
+def test_missing_slide_raises_a_readable_error(tmp_path: Path) -> None:
+    deck = Presentation()
+    deck.slides.add_slide(deck.slide_layouts[BLANK])
+    deck.slides._sldIdLst.sldId_lst[0].rId = "rId999"
+
+    with pytest.raises(UnreadableDocument, match=r"^deck\.pptx: the file is corrupt"):
+        parse(deck, tmp_path)

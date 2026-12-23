@@ -30,49 +30,50 @@ class PptxParser:
 
     def parse(self, path: Path) -> Document:
         """Parse a presentation. See `Parser.parse`."""
-        slides = open_office_file(path, Presentation).slides
         blocks: list[Block] = []
         warnings: list[JsonValue] = []
 
-        for number, slide in enumerate(slides, start=1):
-            contents: list[tuple[BlockKind, str]] = []
-            title = slide.shapes.title
-            if title is not None:
-                contents.append((BlockKind.HEADING, title.text_frame.text))
+        with open_office_file(path) as file:
+            slides = Presentation(file).slides
+            for number, slide in enumerate(slides, start=1):
+                contents: list[tuple[BlockKind, str]] = []
+                title = slide.shapes.title
+                if title is not None:
+                    contents.append((BlockKind.HEADING, title.text_frame.text))
 
-            # python-pptx does not iterate over alternate content.
-            incomplete = next(slide.shapes.element.iter(_ALTERNATE_CONTENT), None) is not None
-            for shape in _flatten(slide.shapes):
-                if isinstance(shape, Shape) and shape != title:
-                    contents.append((BlockKind.PARAGRAPH, shape.text_frame.text))
-                elif isinstance(shape, GraphicFrame):
-                    if shape.has_table:
-                        rows = ([cell.text for cell in row.cells] for row in shape.table.rows)
-                        contents.append((BlockKind.TABLE, table_text(rows)))
-                    else:
-                        incomplete = True
+                # python-pptx does not iterate over alternate content.
+                incomplete = next(slide.shapes.element.iter(_ALTERNATE_CONTENT), None) is not None
+                for shape in _flatten(slide.shapes):
+                    if isinstance(shape, Shape) and shape != title:
+                        contents.append((BlockKind.PARAGRAPH, shape.text_frame.text))
+                    elif isinstance(shape, GraphicFrame):
+                        if shape.has_table:
+                            rows = ([cell.text for cell in row.cells] for row in shape.table.rows)
+                            contents.append((BlockKind.TABLE, table_text(rows)))
+                        else:
+                            incomplete = True
 
-            if slide.has_notes_slide and (notes := slide.notes_slide.notes_text_frame):
-                contents.append((BlockKind.PARAGRAPH, notes.text))
+                if slide.has_notes_slide and (notes := slide.notes_slide.notes_text_frame):
+                    contents.append((BlockKind.PARAGRAPH, notes.text))
 
-            slide_blocks = [
-                Block(
-                    kind=kind,
-                    text=text.strip(),
-                    level=2 if kind is BlockKind.HEADING else None,
-                    slide=number,
-                )
-                for kind, text in contents
-                if text.strip()
-            ]
-            blocks += slide_blocks
-            if not slide_blocks:
-                warnings.append(f"slide {number} has no extractable text")
-            if incomplete:
-                warnings.append(
-                    f"slide {number} has a chart, diagram, equation or embedded object "
-                    "that was not extracted"
-                )
+                slide_blocks = [
+                    Block(
+                        kind=kind,
+                        text=text.strip(),
+                        level=2 if kind is BlockKind.HEADING else None,
+                        slide=number,
+                    )
+                    for kind, text in contents
+                    if text.strip()
+                ]
+                blocks += slide_blocks
+                if not slide_blocks:
+                    warnings.append(f"slide {number} has no extractable text")
+                if incomplete:
+                    warnings.append(
+                        f"slide {number} has a chart, diagram, equation or embedded object "
+                        "that was not extracted"
+                    )
 
         return Document(
             id=path.name,
