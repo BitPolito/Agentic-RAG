@@ -1,6 +1,6 @@
 # 0006. Vector store
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
@@ -62,7 +62,7 @@ One namespace, median times:
 - An approximate index can be tuned. LanceDB ran with its default index and `refine_factor=10`, FAISS with 2% of its lists.
 - sqlite-vec was also tried on an ordinary table, without its own table format. A search took 245 ms at 100,000 vectors, and a search in 5 documents 0.3 ms.
 
-## Recommendation
+## Decision
 
 **Option A: a SQLite file, and exact search in memory with NumPy.**
 
@@ -80,8 +80,6 @@ It costs memory: 4 KB for each vector of 1,024 dimensions, in each process that 
 FAISS with an exact index is not better than NumPy here. From 100,000 vectors it takes about twice as long to search and much longer to replace, and it is one more library.
 
 ## Consequences
-
-If option A is accepted:
 
 - The adapter goes in `agentic_rag.adapters.vector`, behind an extra with NumPy only.
 - One transaction replaces a document. The vectors in memory change after the commit, under a lock, because a search in another thread could otherwise read half of a change.
