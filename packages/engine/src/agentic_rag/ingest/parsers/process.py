@@ -105,15 +105,15 @@ def _answer(connection: Connection, timeout_seconds: float, max_memory_mb: int |
     # If the application is killed, nobody else ends this process. This works in any C code too.
     quiet = os.open(os.devnull, os.O_WRONLY)
     faulthandler.dump_traceback_later(timeout_seconds, exit=True, file=quiet)
-    if max_memory_mb is not None:
-        import resource  # Windows does not have it
-
-        limit = max_memory_mb * 1_000_000
-        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
-
     request = connection.recv_bytes()
     try:
         parser, path = pickle.loads(request)
+        if max_memory_mb is not None:
+            # After the imports of the parser, whose failure would not be the fault of the file.
+            import resource  # Windows does not have it
+
+            limit = max_memory_mb * 1_000_000
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
         reply = pickle.dumps(parser.parse(path))
     except Exception as error:
         try:

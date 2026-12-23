@@ -42,6 +42,17 @@ file -> Parser -> Document(blocks) -> Cleaner -> Chunker -> (parents, children)
 
 The parsers refuse a file over the limits of `ParsingConfig`: the unpacked size and the number of parts of an Office file, and the number of pages or slides. The application passes the config to each parser, and checks the size of the uploaded file itself.
 
+These limits are checked before the parsing, and do not bound its time and memory. An application that reads files from other people can wrap a parser in `ProcessParser` (ADR-0011), which parses each file in a new process and ends it at a limit:
+
+```python
+registry.register(".pdf", ProcessParser(PdfParser(config), timeout_seconds=..., max_memory_mb=...))
+```
+
+- **Threads.** PyMuPDF does not support several threads. Without the wrapper, an application parses one PDF at a time, with a lock or a single worker thread. With it, several threads can parse at once.
+- **Limits.** The engine has no default for them, so measure your own files. The time includes the start of the process, about a second for each file. The memory works only on Linux, and is an error on other systems. It counts the address space, and most of that is the libraries: in CI, a PDF with 20 pages of text needs almost 1000 MB. Over a limit, `parse` raises `UnreadableDocument`. For the memory, the message can also be the parser's own, for example that the file is damaged, because the library sees only that something failed.
+- **Main script.** The script that starts the application needs the `if __name__ == "__main__"` guard, because the new process imports it again. The parser has to be picklable.
+- **No sandbox.** The process has the user, the files and the network of the application. Only its time and memory are limited.
+
 **Query**
 
 ```

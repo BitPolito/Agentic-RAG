@@ -20,12 +20,14 @@ def test_sweep(tmp_path: Path) -> None:
         for line in range(35):
             page.insert_text((72, 72 + 18 * line), f"Line {line}: keys sign payments.")
     pdf.save(path)
+    expected = PdfParser().parse(path)
     rows = []
-    for limit in (50, 100, 200, 300, 400, 500, 600, 800, 1000, 1500, 2000, 4000):
-        for _ in range(3):
+    for limit in (200, 300, *range(800, 1020, 10)):
+        for _ in range(2):
             start = time.monotonic()
             try:
-                outcome = f"{len(ProcessParser(PdfParser(), 60, limit).parse(path).blocks)} blocks"
+                same = ProcessParser(PdfParser(), 60, limit).parse(path) == expected
+                outcome = f"same document: {same}"
             except Exception as error:
                 outcome = f"{type(error).__name__}: {error}"
             rows.append(f"{limit} MB, {time.monotonic() - start:.1f} s: {outcome}")
