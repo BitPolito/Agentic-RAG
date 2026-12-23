@@ -184,8 +184,14 @@ def test_a_very_long_chain_of_exports_ends_without_a_guess() -> None:
         ("function f() {} x(f => f())", "?f"),
         ("let f = () => 1; f = x; f()", "?f"),
         ("import { f } from './b'; function f() {} f()", "?f"),
+        # In different blocks, and only one of them is meant.
+        ("x(() => { const f = () => 2 }); x(() => { const f = () => 1; f() })", "?f"),
+        ("function f() {} if (x) { function f() {} } f()", "?f"),
+        ("const C = class {}; { class C {} new C() }", "?C"),
         # The last of the overloads has the body.
         ("function f(a: 1); function f(a) {} f()", "src/a.ts::f"),
+        ("declare function f(a: 1); declare function f(a: 2); f()", "src/a.ts::f"),
+        ("function f() {} namespace f { const a = 1 } f()", "src/a.ts::f"),
         # The members of a class have no name of their own in its methods.
         ("class C { f() {} g() { f() } }", "?f"),
         ("function f() {} class C { f() {} g() { f() } }", "src/a.ts::f"),
