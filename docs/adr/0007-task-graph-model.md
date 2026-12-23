@@ -1,6 +1,6 @@
 # 0007. Task graph model
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
@@ -124,7 +124,7 @@ B is rejected because its graph only repeats what `for` and `if` already say, an
 
 ## Consequences
 
-- Spec §5 and the exit criterion of #32 say "declarative task graph". If this ADR is accepted, they become "declarative tasks".
+- Spec §5 and the exit criterion of #32 said "declarative task graph". They now say "declarative tasks".
 - The next issue of #32 defines the fields of the task. Only the ones in the table above are needed for the 8 actions. It also has to decide how two searches share one token budget: the sketch just joins the two packs.
 - An application can add a task without code only if it is made of search and generation. Any other sequence of steps is a new function.
 - Nothing records the steps of an agent, resumes it after a crash or draws it. The benchmark needs time and memory for each step (spec §7), so the code agent has to report its steps itself.

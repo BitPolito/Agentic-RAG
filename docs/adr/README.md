@@ -14,7 +14,7 @@ Each ADR records one significant decision: its context, the decision itself, and
 | [0004](0004-copy-then-migrate-from-academy.md) | Copy from Academy now, migrate Academy later | Proposed |
 | [0005](0005-port-signatures.md) | Port signatures | Accepted |
 <<<<<<< HEAD
-| [0007](0007-task-graph-model.md) | Task graph model | Proposed |
+| [0007](0007-task-graph-model.md) | Task graph model | Accepted |
 =======
 | [0008](0008-code-graph-store.md) | Code graph model and CodeGraphStore port | Accepted |
 >>>>>>> origin/main

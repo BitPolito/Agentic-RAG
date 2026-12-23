@@ -115,7 +115,7 @@ agentic_rag/
 ├── evidence/     # EvidencePackBuilder (dedup, ordering, token budget)
 ├── generation/   # prompt registry (versioned), context formatting ([ref_N]),
 │                 # citation parsing, strict mode, no-evidence gate
-├── agent/        # declarative task graph: system prompt, tools, retrieval policy
+├── agent/        # declarative tasks: system prompt, tools, retrieval policy
 ├── eval/         # golden-set format, Recall@K, Precision@K, MRR, nDCG, runner
 └── adapters/     # optional extras, each importable only if its extra is installed
     ├── qvac/        # [qvac]  Embedder + VectorStore + LLM over the QVAC HTTP contract
@@ -250,7 +250,7 @@ Milestones carry no dates. Each one closes when its exit criteria are met.
 | E1 | Ingestion extraction | Parsers, cleaning, chunking, sections and `IngestPipeline`; chunk-count parity with Academy on the open corpus within a stated tolerance; ported tests green; Academy technical golden set re-annotated with section ids |
 | E2 | Retrieval extraction | Hybrid retrieval, rerank, MMR, parent expansion, EvidencePackBuilder, strict mode; known Academy defects fixed; metrics ≥ Academy baseline |
 | E3 | Adapters | `qvac` adapter plus the completed worker; `local` GPU adapter; vector store chosen by ADR; JSON BM25; SQL ParentStore; Redis cache; eval passes on both the QVAC and local stacks |
-| E4 | Agent runtime | Versioned prompt registry; declarative task graph; LLM concurrency control; Academy's 8 study actions expressible as configuration |
+| E4 | Agent runtime | Versioned prompt registry; declarative tasks (ADR-0007); LLM concurrency control; Academy's 8 study actions expressible as configuration |
 | E5 | Engine v0.x release | API docs, changelog, semantic versioning; installable from a git tag |
 | E6 | Academy migration | Academy depends on `agentic_rag[qvac]`, duplicated code removed, Academy CI green, Academy eval unchanged or better (cross-repo) |
 | R1 | Code ingestion | Python and TypeScript tree-sitter parsing, symbol graph, AST chunker; a mid-size repository indexed and queryable |
