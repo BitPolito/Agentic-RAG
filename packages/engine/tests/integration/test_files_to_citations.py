@@ -25,11 +25,15 @@ from agentic_rag.ingest.parsers.pdf import PdfParser
 from agentic_rag.ingest.parsers.pptx import PptxParser
 from agentic_rag.ingest.parsers.registry import ParserRegistry
 from agentic_rag.ingest.pipeline import IngestPipeline
+from agentic_rag.ports import Embedder, TokenCounter
 from agentic_rag.retrieval.hybrid import HybridRetriever
 from agentic_rag.types import Chunk, CitationAnchor
 from docx import Document as new_docx
 from pptx import Presentation
 from sqlalchemy import create_engine
+
+EMBEDDER = HashEmbedder()
+COUNTER = WhitespaceTokenCounter()
 
 
 def write_files(folder: Path) -> list[Path]:
@@ -72,15 +76,18 @@ def anchor(chunk: Chunk) -> CitationAnchor:
 class Engine:
     """The engine of an application. A new one on the same folder is a restart."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        embedder: Embedder = EMBEDDER,
+        counter: TokenCounter = COUNTER,
+    ) -> None:
         database = create_engine(f"sqlite:///{folder / 'parents.db'}")
         METADATA.create_all(database)
         parsers = ParserRegistry()
         parsers.register(".docx", DocxParser())
         parsers.register(".pptx", PptxParser())
         parsers.register(".pdf", PdfParser())
-        counter = WhitespaceTokenCounter()
-        embedder = HashEmbedder()
         vectors = InMemoryVectorStore()
         words = JsonBM25Index(folder / "index")
         parents = SqlParentStore(database)
