@@ -201,6 +201,10 @@ def test_imports_and_exports_of_a_component_file(card: FileSymbols) -> None:
         ("function* f() {}", [("f", "function")]),
         ("const f = function () {}, g = () => 1", [("f", "function"), ("g", "function")]),
         ("const f = (() => 1) as Handler", [("f", "function")]),
+        ("const f = (() => 1) satisfies Handler", [("f", "function")]),
+        ("f(class A { m() {} n = () => 1; })", []),
+        ("const C = (class { m() {} }) as D", [("C", "class"), ("C.m", "method")]),
+        ("declare module 'x' { function f(): 1 }", [("'x'", "class"), ("'x'.f", "function")]),
         ("const C = class Inner { m() {} }", [("C", "class"), ("C.m", "method")]),
         ("abstract class C { abstract m(): void }", [("C", "class"), ("C.m", "method")]),
         ("class C { #m() {} 'a-b'() {} [Symbol.iterator]() {} }", None),
@@ -265,11 +269,35 @@ def test_repeated_names_get_a_number(source: str, expected: list[str]) -> None:
         ("(await f(1)).json()", [".json", "f"]),
         ("(await f<T>(1)).json()", [".json", "f"]),
         ("(a || b)()", []),
+        ("(a || b)()()", []),
+        ("import.meta.glob('x')", ["import.meta.glob"]),
         ("class C extends B { m() { super.m(); this.#p() } }", ["super.m", "this.#p"]),
     ],
 )
 def test_names_of_what_is_called(source: str, expected: list[str]) -> None:
     assert callees(source) == expected
+
+
+def test_a_base_class_belongs_to_the_scope_around_it_and_a_type_to_itself() -> None:
+    file = extract("a.ts", "const C = class extends mixin() { x = f(); };\ntype T = import('t').T;")
+    assert [(call.scope, call.callee) for call in file.calls] == [("<module>", "mixin"), ("C", "f")]
+    assert file.imports[0].scope == "T"
+
+
+def test_lines_and_signature_of_less_common_statements() -> None:
+    source = """
+        const f = () => 1,
+          g = () => 2;
+        /** Outside. */
+        declare function h(): void;
+        class A {
+          @d
+          static run = () => 1;
+        }"""
+    found = by_name(extract("a.ts", dedent(source)))
+    assert (found["f"].line_start, found["g"].line_start) == (2, 3)
+    assert (found["h"].line_start, found["h"].docstring) == (4, "Outside.")
+    assert (found["A.run"].signature, found["A.run"].line_start) == ("static run = ()", 7)
 
 
 def test_a_call_is_on_the_line_where_the_name_ends() -> None:
@@ -332,6 +360,7 @@ def test_an_import_inside_a_function_belongs_to_it() -> None:
         ("export { a } from './x'", ""),
         ("export as namespace Lib", ""),
         ("function hidden() {}", ""),
+        ("export declare global {}", ""),
     ],
 )
 def test_forms_of_export(source: str, expected: str) -> None:
@@ -469,12 +498,13 @@ def test_a_jsx_element_can_be_cut_between_its_children() -> None:
     <h1>
       text
     </h1>
+    <Line />
     {b && (
       <B />
     )}
   </div>
 );"""
-    expected = [0, None, None, None, 2, 3, None, None, 2, None, None, None, None]
+    expected = [0, None, None, None, 2, 3, None, None, 2, 2, None, None, None, None]
     assert depths(source) == expected
 
 

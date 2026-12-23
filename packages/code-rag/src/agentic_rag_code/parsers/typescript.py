@@ -111,8 +111,10 @@ def _definition(node: Node) -> Node | None:
     """Return the function, class or type that a node gives a name to."""
     if node.type in _DECLARATIONS and node.type != "class":
         return node
-    # Objects and interfaces have methods too, which are not symbols.
-    if node.type in _METHODS and node.parent and node.parent.type == "class_body":
+    # The members of an object, an interface or a class without a name are not symbols.
+    if node.type in (*_METHODS, "public_field_definition") and not _in_named_class(node):
+        return None
+    if node.type in _METHODS:
         return node
     if node.type in ("variable_declarator", "public_field_definition", "export_statement"):
         value = node.child_by_field_name("value")
@@ -120,6 +122,16 @@ def _definition(node: Node) -> Node | None:
         if value and value.type in (*_FUNCTION_VALUES, "class"):
             return value
     return None
+
+
+def _in_named_class(member: Node) -> bool:
+    class_ = member.parent.parent if member.parent else None
+    if class_ is None or class_.type != "class":
+        return class_ is not None and class_.type in _CLASSES
+    owner = class_.parent
+    while owner and owner.type in _WRAPPERS:
+        owner = owner.parent
+    return owner is not None and _definition(owner) == class_
 
 
 def _inside(value: Node) -> list[Node]:

@@ -31,7 +31,7 @@ TypeScript (#37) adds one kind and maps the rest to the ones above:
 | Function, or a variable that holds an arrow function or a function expression | `function` |
 | Method, constructor, getter, setter, or a class field that holds a function | `method` |
 
-A `type` disappears when the code is compiled, so a call never means it. This is why it is not a `class`. Interfaces and type aliases share one kind, because nothing in the graph treats them differently and the signature tells them apart. The members of an interface are not nodes. Neither are functions inside an object or passed to another function, such as `useCallback(() => ...)`: they are like lambdas.
+A `type` disappears when the code is compiled, so a call never means it. This is why it is not a `class`. Interfaces and type aliases share one kind, because nothing in the graph treats them differently and the signature tells them apart. The members of an interface are not nodes. Neither are functions inside an object, functions passed to another function, such as `useCallback(() => ...)`, and the methods of a class without a name: they are like lambdas.
 
 In TypeScript the lines of a symbol include the JSDoc comment above it, as they include the docstring in Python.
 
