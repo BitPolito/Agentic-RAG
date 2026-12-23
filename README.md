@@ -27,6 +27,7 @@ uv run pytest
 - [Architecture overview](docs/architecture.md): packages, layers and data flow.
 - [Design specification](docs/specs/2026-10-16-agentic-rag-design.md): goals, architecture, milestones and conventions.
 - [Architecture Decision Records](docs/adr/README.md).
+- [Changelog](CHANGELOG.md), and [how to install a release and how to make one](docs/releasing.md).
 - [Project board](https://github.com/orgs/BitPolito/projects/23).
 - Instructions for automated contributors: [AGENTS.md](AGENTS.md).
 

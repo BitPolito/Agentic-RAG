@@ -403,3 +403,15 @@ def test_a_very_long_line_is_not_copied_for_each_statement() -> None:
     statement_lines(source)
     # A copy for each statement is 300 GB.
     assert time.perf_counter() - start < 2
+
+
+def test_a_file_with_many_classes_is_chunked_in_linear_time() -> None:
+    source = "class A:\n    x = 1\n" * 25_000
+    file, cuts = extract("a.py", source), statement_lines(source)
+    start = time.perf_counter()
+    result = chunk_file(
+        file, source, cuts, repo="r", namespace="n", counter=CharacterCounter(), max_tokens=100
+    )
+    # Looking at every symbol for each class takes about 10 s.
+    assert time.perf_counter() - start < 3
+    assert len(result.chunks) == 25_000
