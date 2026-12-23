@@ -87,16 +87,23 @@ jobs:
   local-models:
     runs-on: ubuntu-latest
     env:
+      # The cached build of llama.cpp must run on every runner, not only on the CPU that made it.
+      CMAKE_ARGS: -DGGML_NATIVE=OFF
       # Apache-2.0, 90 MB.
       EMBEDDING_REPO: Snowflake/snowflake-arctic-embed-xs
       EMBEDDING_REVISION: d8c86521100d3556476a063fc2342036d45c106f
       TEST_EMBEDDING_MODEL: ${{ github.workspace }}/models/embedding
+      # Apache-2.0, 430 MB. It is the smallest model that reasons between think tags.
+      LLM_REPO: ggml-org/Qwen3-0.6B-GGUF
+      LLM_REVISION: afe8ad3577aa22500b3cd1c880f153b3b0e1cae8
+      LLM_FILE: Qwen3-0.6B-Q4_0.gguf
+      TEST_LLM_MODEL: ${{ github.workspace }}/models/llm/Qwen3-0.6B-Q4_0.gguf
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          cache-suffix: local-models
+          cache-suffix: local-models-portable
       - run: uv sync --locked --group local
       - id: embedding
         uses: actions/cache@v6
@@ -108,6 +115,14 @@ jobs:
         run: >-
           uv run hf download "$EMBEDDING_REPO" --revision "$EMBEDDING_REVISION"
           --local-dir "$TEST_EMBEDDING_MODEL" --exclude "onnx/*"
+      - id: llm
+        uses: actions/cache@v6
+        with:
+          path: models/llm
+          key: ${{ env.LLM_REPO }}-${{ env.LLM_FILE }}-${{ env.LLM_REVISION }}
+      - name: Download the LLM
+        if: steps.llm.outputs.cache-hit != 'true'
+        run: uv run hf download "$LLM_REPO" "$LLM_FILE" --revision "$LLM_REVISION" --local-dir models/llm
       - name: pytest
         run: uv run pytest --no-cov packages/engine/tests/adapters/local
 

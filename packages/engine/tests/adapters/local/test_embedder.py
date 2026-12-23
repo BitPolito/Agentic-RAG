@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from agentic_rag.errors import BackendUnavailable
+from agentic_rag.errors import BackendUnavailable, ConfigError
 from agentic_rag.testing.conformance import EmbedderConformance, TokenCounterConformance
 
 if "TEST_EMBEDDING_MODEL" not in os.environ:
@@ -14,6 +14,10 @@ if "TEST_EMBEDDING_MODEL" not in os.environ:
 
 import torch
 from agentic_rag.adapters.local.embedder import SentenceTransformerEmbedder
+from sentence_transformers import SentenceTransformer
+from sentence_transformers.sentence_transformer.modules import BoW, StaticEmbedding
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
 
 MODEL = Path(os.environ["TEST_EMBEDDING_MODEL"])
 SETTINGS = "config_sentence_transformers.json"
@@ -97,6 +101,20 @@ def test_a_model_that_cannot_be_loaded_is_an_error_of_the_backend(tmp_path: Path
         with pytest.raises(BackendUnavailable) as caught:
             SentenceTransformerEmbedder(str(folder))
         assert caught.value.__cause__
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        BoW(vocab=["key"]),
+        StaticEmbedding(Tokenizer(WordLevel({"key": 0}, unk_token="key")), embedding_dim=4),
+    ],
+    ids=["none", "infinite"],
+)
+def test_a_model_without_a_token_limit_is_rejected(module: Any, tmp_path: Path) -> None:
+    SentenceTransformer(modules=[module]).save(str(tmp_path))
+    with pytest.raises(ConfigError, match="no token limit"):
+        SentenceTransformerEmbedder(str(tmp_path))
 
 
 def test_a_failure_while_embedding_does_not_block_the_next_call() -> None:
