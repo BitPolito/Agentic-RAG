@@ -1,0 +1,53 @@
+name: Fusion benchmark
+
+# Not part of CI. Start it by hand, or add the label area/benchmark to a pull request that changes
+# the benchmark.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+    paths: [research/benchmark/fusion.py, .github/workflows/fusion.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'area/benchmark'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [scifact, programmers, wikipedia-en, belebele-en, wikipedia-it, belebele-it]
+        # The first model reads only English, so the Italian parts use granite in its place.
+        model: [arctic, e5]
+        exclude:
+          - { dataset: wikipedia-it, model: arctic }
+          - { dataset: belebele-it, model: arctic }
+        include:
+          - { dataset: wikipedia-it, model: granite }
+          - { dataset: belebele-it, model: granite }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: >-
+          uv run research/benchmark/fusion.py --dataset ${{ matrix.dataset }}
+          --model ${{ matrix.model }} --out ${{ matrix.dataset }}-${{ matrix.model }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.dataset }}-${{ matrix.model }}
+          path: ${{ matrix.dataset }}-${{ matrix.model }}.json
+
+  summary:
+    needs: measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - run: >-
+          uv run research/benchmark/fusion.py --table results/*/*.json
+          | tee -a "$GITHUB_STEP_SUMMARY"
