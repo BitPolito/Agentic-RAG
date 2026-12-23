@@ -13,7 +13,7 @@ Nothing is released yet. This is what works on `main` today.
 - Ingestion of PDF, DOCX and PPTX files: parsing with limits on size and pages, cleaning, parent and child chunks, and a section tree (`IngestPipeline`, extras `pdf` and `office`).
 - Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable.
 - Optional steps around the search: `Hyde` and `Rewrite` change the question, and `Compressor` shortens the evidence.
-- `EvidencePack` version 1: passages within a token budget, each with an anchor to its source.
+- `EvidencePack` version 1: passages within a token budget, each with an anchor to its source. In the text for the model only the engine writes `[ref_N]`: one that a document contains becomes `[ref N]`.
 - Answers with citations that are checked against the evidence, tasks described as data (`Task`, `run_task`), prompts with a version (`PromptRegistry`), and a queue for a model that answers one request at a time (`QueuedLLM`).
 - A cache of answers that notices when the documents, the settings or the version of the engine change (`AnswerCache`).
 - Ports for every backend, a conformance suite for those who write an adapter (extra `testing`), and in-memory versions for tests.
