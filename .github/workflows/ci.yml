@@ -87,6 +87,8 @@ jobs:
   local-models:
     runs-on: ubuntu-latest
     env:
+      # The cached build of llama.cpp must run on every runner, not only on the CPU that made it.
+      CMAKE_ARGS: -DGGML_NATIVE=OFF
       # Apache-2.0, 90 MB.
       EMBEDDING_REPO: Snowflake/snowflake-arctic-embed-xs
       EMBEDDING_REVISION: d8c86521100d3556476a063fc2342036d45c106f
@@ -101,7 +103,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          cache-suffix: local-models
+          cache-suffix: local-models-portable
       - run: uv sync --locked --group local
       - id: embedding
         uses: actions/cache@v6
