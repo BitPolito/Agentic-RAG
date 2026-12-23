@@ -14,6 +14,7 @@ dependencies = [
 # pymupdf 2 bundles the pymupdf4llm module; the package of that name is an empty shim.
 pdf = ["pymupdf>=2.3"]
 office = ["python-docx", "python-pptx"]
+testing = ["pytest>=9.2.0"]
 
 [build-system]
 requires = ["hatchling"]

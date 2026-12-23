@@ -33,6 +33,7 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["D"]
+"**/agentic_rag/testing/**" = ["D102"]
 
 [tool.mypy]
 strict = true
@@ -67,6 +68,7 @@ forbidden_modules = ["agentic_rag_code"]
 name = "Engine layers"
 type = "layers"
 layers = [
+    "agentic_rag.testing",
     "agentic_rag.adapters",
     "agentic_rag.ingest : agentic_rag.retrieval : agentic_rag.generation : agentic_rag.agent : agentic_rag.eval",
     "agentic_rag.evidence",

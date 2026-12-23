@@ -31,16 +31,20 @@ office = [
 pdf = [
     { name = "pymupdf" },
 ]
+testing = [
+    { name = "pytest" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pymupdf", marker = "extra == 'pdf'", specifier = ">=2.3" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=9.2.0" },
     { name = "python-docx", marker = "extra == 'office'" },
     { name = "python-pptx", marker = "extra == 'office'" },
 ]
-provides-extras = ["pdf", "office"]
+provides-extras = ["pdf", "office", "testing"]
 
 [[package]]
 name = "agentic-rag-code"
