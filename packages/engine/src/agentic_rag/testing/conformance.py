@@ -82,6 +82,8 @@ def make_chunk(
         page=3,
         slide=4,
         token_count=7,
+        line_start=5,
+        line_end=6,
     )
 
 
@@ -247,7 +249,8 @@ class _IndexConformance(_DocumentStoreConformance[S]):
 
     def test_search_returns_the_chunk_as_it_was_written(self, store: S) -> None:
         full = make_chunk("c1")
-        bare = full.model_copy(update={"id": "c2", "section": None, "page": None, "slide": None})
+        optional = ("section", "page", "slide", "line_start", "line_end")
+        bare = full.model_copy(update={"id": "c2", **dict.fromkeys(optional)})
         self.write(store, [full, bare])
         hits = self.find(store)
         assert sorted((hit.chunk for hit in hits), key=lambda chunk: chunk.id) == [full, bare]

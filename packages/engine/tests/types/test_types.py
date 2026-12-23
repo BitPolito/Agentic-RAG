@@ -78,6 +78,25 @@ def test_chunk_requires_a_parent_id() -> None:
         Chunk.model_validate(CHUNK.model_dump(exclude={"parent_id"}))
 
 
+def test_a_chunk_of_prose_has_no_lines() -> None:
+    assert (CHUNK.line_start, CHUNK.line_end) == (None, None)
+
+
+@pytest.mark.parametrize(("start", "end"), [(1, 1), (3, 9)])
+def test_a_chunk_of_code_keeps_its_lines(start: int, end: int) -> None:
+    chunk = Chunk.model_validate(CHUNK.model_dump() | {"line_start": start, "line_end": end})
+    assert (chunk.line_start, chunk.line_end) == (start, end)
+    assert Chunk.model_validate_json(chunk.model_dump_json()) == chunk
+
+
+@pytest.mark.parametrize(
+    ("start", "end"), [(3, None), (None, 3), (4, 3), (0, 3), (0, 0), (None, 0), (-2, -1)]
+)
+def test_a_chunk_rejects_lines_that_are_not_a_range(start: int | None, end: int | None) -> None:
+    with pytest.raises(ValidationError, match="line"):
+        Chunk.model_validate(CHUNK.model_dump() | {"line_start": start, "line_end": end})
+
+
 @pytest.mark.parametrize(
     "model", [BLOCK, DOCUMENT, PARENT, CHUNK, SECTION, RESULT], ids=lambda m: type(m).__name__
 )

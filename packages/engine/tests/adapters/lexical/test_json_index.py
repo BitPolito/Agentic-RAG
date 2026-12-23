@@ -1,3 +1,4 @@
+import shutil
 import signal
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from agentic_rag.testing.conformance import (
     LexicalIndexConformance,
     make_chunk,
 )
-from agentic_rag.types import Chunk, ScoredChunk
+from agentic_rag.types import BlockKind, Chunk, ScoredChunk
 
 
 class Reloaded:
@@ -59,6 +60,31 @@ def test_scores_after_a_reload_are_the_same(tmp_path: Path) -> None:
     saved.replace(NAMESPACE, DOC, chunks)
     reloaded = JsonBM25Index(tmp_path, {"utxo": ["unspent"]})
     assert reloaded.search(NAMESPACE, "utxo", 5) == memory.search(NAMESPACE, "utxo", 5)
+
+
+def test_an_index_saved_before_chunks_had_lines_still_loads(tmp_path: Path) -> None:
+    saved = Path(__file__).parent / "index_before_lines.json"  # written by commit d5a31f6
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    # The name is the SHA-256 of the document id, "keys.pdf".
+    name = "b4e7c5dbcd58be4d5104df370d68943d7547ce455331d75c4d4a9316d2f916f5.json"
+    shutil.copy(saved, folder / name)
+
+    index = JsonBM25Index(tmp_path)
+    [hit] = index.search("notes", "private key", 5)
+    assert hit.chunk == Chunk(
+        id="keys.pdf_p0000_c0000",
+        parent_id="keys.pdf_p0000",
+        doc_id="keys.pdf",
+        namespace="notes",
+        text="A private key is a number.",
+        kind=BlockKind.PARAGRAPH,
+        section="Keys",
+        page=3,
+        token_count=7,
+    )
+    index.delete("notes", "keys.pdf")
+    assert index.search("notes", "private key", 5) == []
 
 
 def test_an_open_index_sees_what_another_process_writes(tmp_path: Path) -> None:
