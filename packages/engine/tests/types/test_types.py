@@ -35,9 +35,16 @@ CHUNK = Chunk(
     token_count=7,
 )
 SECTION = SectionNode(
+    id="doc-1/keys",
     title="Keys",
     level=1,
-    children=[SectionNode(title="Private keys", level=2, parent_ids=["parent-1"])],
+    page_start=3,
+    page_end=4,
+    children=[
+        SectionNode(
+            id="doc-1/keys/private-keys", title="Private keys", level=2, parent_ids=["parent-1"]
+        )
+    ],
 )
 RESULT = IngestResult(
     doc_id="doc-1",
