@@ -78,12 +78,19 @@ dependencies = [
     { name = "tree-sitter-python" },
 ]
 
+[package.optional-dependencies]
+testing = [
+    { name = "agentic-rag", extra = ["testing"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "agentic-rag", editable = "packages/engine" },
+    { name = "agentic-rag", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/engine" },
     { name = "tree-sitter", specifier = ">=0.27" },
     { name = "tree-sitter-python", specifier = ">=0.25" },
 ]
+provides-extras = ["testing"]
 
 [[package]]
 name = "agentic-rag-workspace"

@@ -9,10 +9,27 @@ from collections.abc import Iterator
 import tree_sitter_python
 from tree_sitter import Language, Node, Parser
 
-from agentic_rag_code.types import CallSite, FileSymbols, ImportedName, ParsedSymbol, SymbolKind
+from agentic_rag_code.types import (
+    Binding,
+    CallSite,
+    FileSymbols,
+    ImportedName,
+    ParsedSymbol,
+    SymbolKind,
+)
 
 _DEFINITIONS = ("function_definition", "class_definition")
 _IMPORTS = ("import_statement", "import_from_statement", "future_import_statement")
+# Nodes that give a name a value, with the field that has the name.
+_TARGETS = {
+    "assignment": "left",
+    "augmented_assignment": "left",
+    "named_expression": "name",
+    "for_statement": "left",
+    "for_in_clause": "left",
+    "type_alias_statement": "left",
+    "lambda": "parameters",
+}
 
 
 def extract(path: str, source: str) -> FileSymbols:
@@ -33,6 +50,7 @@ def extract(path: str, source: str) -> FileSymbols:
     symbols: list[ParsedSymbol] = []
     imports: list[ImportedName] = []
     calls: list[CallSite] = []
+    bindings: list[Binding] = []
     # Stacks and not recursion, because generated code can nest thousands of expressions.
     scopes: list[tuple[ParsedSymbol, Node | None]] = [(module, root)]
     while scopes:
@@ -55,9 +73,12 @@ def extract(path: str, source: str) -> FileSymbols:
                 function = node.child_by_field_name("function")
                 if function and (callee := _callee(function)):
                     calls.append(CallSite(scope, callee, function.end_point.row + 1))
+            bindings += _bindings(node, symbol)
             nodes += reversed(children)
         scopes += reversed(list(_define(symbol, definitions)))
-    return FileSymbols(path, tuple(symbols), tuple(imports), tuple(calls), root.has_error)
+    return FileSymbols(
+        path, tuple(symbols), tuple(imports), tuple(calls), root.has_error, tuple(bindings)
+    )
 
 
 def _define(
@@ -84,6 +105,7 @@ def _define(
         body = node.child_by_field_name("body")
         colon = next((child for child in node.children if child.type == ":"), None)
         header = (node.text or b"")[: colon.start_byte - node.start_byte if colon else None]
+        parameters = node.child_by_field_name("parameters")
         superclasses = node.child_by_field_name("superclasses")
         bases = superclasses.named_children if superclasses else []
         whole = node.parent if node.parent and node.parent.type == "decorated_definition" else node
@@ -103,8 +125,38 @@ def _define(
             bases=tuple(
                 _text(base) for base in bases if base.type not in ("keyword_argument", "comment")
             ),
+            parameters=tuple(_targets(parameters)) if parameters else (),
         )
         yield symbol, body
+
+
+def _bindings(node: Node, scope: ParsedSymbol) -> Iterator[Binding]:
+    target: Node | None = node
+    owners = [scope.qualified_name]
+    if node.type in _TARGETS:
+        target = node.child_by_field_name(_TARGETS[node.type])
+    elif node.type == "global_statement":
+        owners.append("<module>")
+    elif node.type == "nonlocal_statement" and scope.parent:
+        owners.append(scope.parent)
+    elif node.type not in ("as_pattern_target", "case_pattern"):
+        return
+    for name in _targets(target) if target else ():
+        yield from (Binding(owner, name) for owner in owners)
+
+
+def _targets(node: Node) -> Iterator[str]:
+    """Return the names in a list of parameters or on the left of an assignment."""
+    nodes = [node]
+    while nodes:
+        node = nodes.pop()
+        if node.type == "identifier":
+            yield _identifier(node)
+        elif node.type == "attribute":
+            yield _callee(node)
+        elif node.type != "subscript":
+            hidden = [node.child_by_field_name(field) for field in ("type", "value")]
+            nodes += [child for child in reversed(node.named_children) if child not in hidden]
 
 
 def _imported_names(statement: Node, scope: str) -> Iterator[ImportedName]:
