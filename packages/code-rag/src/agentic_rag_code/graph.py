@@ -39,6 +39,8 @@ _CLASS_METHODS = {"__new__", "__init_subclass__", "__class_getitem__"}
 def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, FileGraph]:
     """Resolve the names of a whole repository.
 
+    Only Python names are resolved. The edges of other files are unresolved, except `defines`.
+
     Args:
         repo: First part of the symbol ids.
         files: Every file of the repository, each path once.
@@ -51,7 +53,7 @@ def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, File
     """
     TypeAdapter(Namespace).validate_python(repo)
     files = list(files)
-    resolver = _Resolver(files)
+    resolver = _Resolver([file for file in files if file.path.endswith((".py", ".pyi"))])
     return {file.path: _build_file(repo, file, resolver) for file in files}
 
 
@@ -134,6 +136,8 @@ class _Resolver:
 
     def symbol(self, path: str, scope: str, name: str, line: int) -> _Ref | None:
         """Return the function, method or class that a dotted name means in a scope."""
+        if path not in self._roots:  # not Python
+            return None
         first, *rest = name.split(".")
         target: _Target | None
         if first == "super()" and rest:
@@ -147,6 +151,8 @@ class _Resolver:
 
     def base(self, class_: _Ref, written: str) -> _Ref | None:
         """Return the class that a base of this class means."""
+        if class_ not in self._scopes:
+            return None
         symbol = self._scopes[class_].symbol
         name = written.split("[")[0].strip()
         target = self.symbol(class_.path, symbol.parent or _MODULE, name, symbol.line_start)
@@ -156,6 +162,8 @@ class _Resolver:
 
     def imported(self, path: str, item: ImportedName) -> _Ref | None:
         """Return the symbol an import names, or the module that has the name."""
+        if path not in self._roots:
+            return None
         module = self._module(path, item.module)
         if module is None:
             return None

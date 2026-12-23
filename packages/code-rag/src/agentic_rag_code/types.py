@@ -11,6 +11,7 @@ class SymbolKind(StrEnum):
     CLASS = "class"
     FUNCTION = "function"
     METHOD = "method"
+    TYPE = "type"
 
 
 class EdgeType(StrEnum):
@@ -48,19 +49,22 @@ class Edge:
 
 @dataclass(frozen=True)
 class ParsedSymbol:
-    """A module, class, function or method, as its file defines it.
+    """A module, class, function, method or type, as its file defines it.
 
     Attributes:
         qualified_name: Unique in the file, such as "Client.send". ADR-0008 has the rules.
         parent: Qualified name of the symbol that directly contains this one. None for the module.
-        signature: Source from `async`, `def` or `class` to the colon, without it. Empty for the
-            module.
-        docstring: Without the indentation, as `inspect.getdoc` returns it.
-        line_start: 1-based. The first decorator, if there is one.
+        signature: Source from `async`, `def` or `class` to the colon, without it. In TypeScript
+            it ends before the body. Empty for the module.
+        docstring: Without the indentation, as `inspect.getdoc` returns it. In TypeScript the
+            JSDoc comment.
+        line_start: 1-based. The first decorator or the JSDoc comment, if there is one.
         line_end: 1-based and inclusive.
         decorators: Source of each decorator, without the @.
-        bases: Source of each base class, without keywords such as `metaclass`.
-        parameters: Names of the parameters in order, without stars.
+        bases: Source of each base class, without keywords such as `metaclass`. In TypeScript
+            also the interfaces after `implements`.
+        parameters: Names of the parameters in order, without stars. A pattern gives the names
+            inside it.
     """
 
     kind: SymbolKind
@@ -79,10 +83,14 @@ class ParsedSymbol:
 class ImportedName:
     """One name brought in by an import statement.
 
+    In TypeScript also one name that `export ... from` passes on.
+
     Attributes:
         scope: Qualified name of the symbol whose body has the statement.
         module: As written, so a relative import keeps its dots: "..pkg.mod".
         name: What `from module import name` takes, "*" for everything. None for `import module`.
+            In TypeScript "default" for the default export, and None for the whole module, with
+            no alias when nothing gets a name, as in `import "./setup"`.
         alias: The name after `as`.
     """
 
@@ -123,6 +131,21 @@ class Binding:
 
 
 @dataclass(frozen=True)
+class ExportedName:
+    """One name that a TypeScript file exports from its own code.
+
+    Attributes:
+        name: What other files import, "default" for the default export, "export=" for the
+            object that `export =` exports.
+        local: Its name in this file. For a default export without a name it is "default", which
+            is also the qualified name of the symbol.
+    """
+
+    name: str
+    local: str
+
+
+@dataclass(frozen=True)
 class FileSymbols:
     """What one source file defines, imports and calls.
 
@@ -131,6 +154,7 @@ class FileSymbols:
         has_errors: True when a part of the file could not be parsed. Symbols can be missing.
         bindings: Names that can hide a definition or an import. Variables of a comprehension
             or a lambda count for the symbol around it, and so does every name in a `case`.
+        exports: Empty for Python, which exports every name.
     """
 
     path: str
@@ -139,3 +163,4 @@ class FileSymbols:
     calls: tuple[CallSite, ...]
     has_errors: bool
     bindings: tuple[Binding, ...] = ()
+    exports: tuple[ExportedName, ...] = ()
