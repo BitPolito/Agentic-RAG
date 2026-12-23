@@ -1,7 +1,7 @@
 """Engine configuration, read from ``ARAG_*`` variables when it is instantiated."""
 
 import math
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,7 +25,12 @@ class ChunkingConfig(BaseModel):
 
 
 class RetrievalConfig(BaseModel):
-    """Candidate pool, fusion and diversity settings."""
+    """Candidate pool, fusion and diversity settings.
+
+    Attributes:
+        fusion: "weighted" adds the scores of both searches with the two weights, "rrf" is
+            reciprocal rank fusion, which reads only the ranks and `rrf_k`.
+    """
 
     retrieve_k: int = 20
     top_k: int = 5
@@ -33,6 +38,7 @@ class RetrievalConfig(BaseModel):
     lexical_weight: float = 0.4
     mmr_lambda: float = 0.6
     rrf_k: int = 60
+    fusion: Literal["weighted", "rrf"] = "weighted"
 
     @model_validator(mode="after")
     def _weights_sum_to_one(self) -> Self:
