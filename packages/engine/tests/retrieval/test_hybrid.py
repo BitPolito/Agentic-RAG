@@ -306,9 +306,26 @@ def test_a_transformed_question_too_long_to_embed_is_not_used(retriever: HybridR
     assert result.warnings[0].startswith("the question is not transformed: ")
 
 
-def test_a_question_too_long_to_embed_is_an_error(retriever: HybridRetriever) -> None:
-    with pytest.raises(ValueError, match="tokens"):
-        retriever.retrieve(NS, "word " * 600)
+def test_a_question_too_long_to_embed_is_searched_by_its_words(retriever: HybridRetriever) -> None:
+    result = retriever.retrieve(NS, "restore wallet " * 300)
+    assert "seed" in ids(result)
+    assert result.warnings == ["dense search skipped: embedder: text is longer than 512 tokens"]
+
+
+def test_a_question_too_long_to_embed_does_not_hide_that_the_words_cannot_be_searched(
+    retriever: HybridRetriever, fail: Callable[..., None]
+) -> None:
+    fail("lexical_index", "search")
+    with pytest.raises(BackendUnavailable):
+        retriever.retrieve(NS, "restore wallet " * 300)
+
+
+def test_an_invalid_vector_is_an_error(
+    retriever: HybridRetriever, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retriever.embedder, "embed_query", lambda text: [1.0])
+    with pytest.raises(ValueError):
+        retriever.retrieve(NS, QUESTION)
 
 
 def test_the_compressor_shortens_the_pack(retriever: HybridRetriever) -> None:

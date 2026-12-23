@@ -50,6 +50,8 @@ query -> QueryTransform* -> {VectorStore.search, LexicalIndex.search} -> Fusion
       -> (optional) LLM with strict citation policy -> Answer(evidence, citations)
 ```
 
+The `warnings` of a result are for the logs of the application. They quote the errors of the backends, which can name hosts and files, so an end user should get a message written by the application. The passages come from the documents: an application that renders them as Markdown or HTML has to sanitise them, like any text it did not write.
+
 A `Task` (`agentic_rag.agent.tasks`) says which prompt to use, what to search and whether the answer must cite. `run_task` runs any of them. When a task searches twice, each search gets half of the token budget.
 
 With an `AnswerCache`, `run_task` gives a stored answer back with its evidence. The key holds the question, every setting of the task and the retriever, and `setup`, where the application names what the engine cannot read, such as the models. Change `setup` when one of those changes.
