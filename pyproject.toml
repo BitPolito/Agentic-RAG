@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["agentic-rag", "agentic-rag-code"]
 
 [dependency-groups]
-dev = ["agentic-rag[office,pdf,sql]", "psycopg[binary]>=3.2", "ruff", "mypy", "pytest", "pytest-cov", "import-linter"]
+dev = ["agentic-rag[office,pdf,redis,sql]", "psycopg[binary]>=3.2", "ruff", "mypy", "pytest", "pytest-cov", "import-linter"]
 
 [tool.uv]
 package = false
