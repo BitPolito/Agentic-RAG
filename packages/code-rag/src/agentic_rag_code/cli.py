@@ -4,23 +4,28 @@ import argparse
 import sys
 import time
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import Path
-from typing import Literal
 
 from agentic_rag.adapters.lexical.json_index import JsonBM25Index
-from agentic_rag.adapters.memory import WhitespaceTokenCounter
+from agentic_rag.adapters.memory import (
+    HashEmbedder,
+    InMemoryVectorStore,
+    PassthroughReranker,
+    WhitespaceTokenCounter,
+)
 from agentic_rag.config import EngineConfig
-from agentic_rag.errors import AgenticRagError
-from agentic_rag.types import Namespace, ScoredChunk
+from agentic_rag.errors import AgenticRagError, IndexNotFound
+from agentic_rag.evidence.builder import EvidencePackBuilder
+from agentic_rag.ports import ParentStore
+from agentic_rag.types import Namespace, ScoredChunk, Vector
 from pydantic import TypeAdapter, ValidationError
 
 from agentic_rag_code.adapters.sqlite import SqliteCodeGraphStore, SqliteRecord
 from agentic_rag_code.chunking import code_anchor
 from agentic_rag_code.indexer import RepositoryIndexer
-from agentic_rag_code.types import EdgeType
-
-_DIRECTIONS: tuple[tuple[Literal["out", "in"], str], ...] = (("out", "->"), ("in", "<-"))
-_MAX_NEIGHBORS = 10
+from agentic_rag_code.retriever import CodeRetriever
+from agentic_rag_code.tokenizer import tokenize_code
 
 _ABOUT = """Index the code of a repository and search it.
 
@@ -38,9 +43,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     index.add_argument("repo_path", type=Path)
     query = commands.add_parser(
         "query",
-        help="print the best symbols and their neighbours",
-        description="Print the best symbols. Under each, '-> calls x' means that it calls x, "
-        "and '<- calls x' that x calls it.",
+        help="print the best symbols, then what they call and what calls them",
+        description="Print the best symbols, then, with an indent, what they call and what "
+        "calls them.",
     )
     query.add_argument("question")
     for command in (index, query):
@@ -69,21 +74,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _index(root: Path, namespace: Namespace, directory: Path, config: EngineConfig) -> None:
-    try:
-        from agentic_rag.adapters.sql.parent_store import METADATA, SqlParentStore
-        from sqlalchemy import URL, create_engine
-    except ImportError as error:
-        raise ValueError("indexing needs the `cli` extra of agentic-rag-code") from error
-
     root = root.resolve(strict=True)
-    # The index has the text of the code, which can be private.
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    engine = create_engine(URL.create("sqlite", database=str(directory / "parents.db")))
-    METADATA.create_all(engine)
     start = time.perf_counter()
     report = RepositoryIndexer(
-        lexical_index=JsonBM25Index(directory / "lexical"),
-        parent_store=SqlParentStore(engine),
+        lexical_index=JsonBM25Index(directory / "lexical", tokenizer=tokenize_code),
+        parent_store=_parent_store(directory),
         graph_store=SqliteCodeGraphStore(directory / "graph.db"),
         token_counter=WhitespaceTokenCounter(),
         max_tokens=config.chunking.child_max_tokens,
@@ -103,25 +98,57 @@ def _index(root: Path, namespace: Namespace, directory: Path, config: EngineConf
 
 
 def _query(question: str, namespace: Namespace, directory: Path, config: EngineConfig) -> None:
-    hits = JsonBM25Index(directory / "lexical").search(
-        namespace, question, config.retrieval.retrieve_k
-    )
-    graph = SqliteCodeGraphStore(directory / "graph.db")
-    best: dict[str, ScoredChunk] = {}
-    for hit in hits:
-        best.setdefault(hit.chunk.parent_id, hit)
-    if not best:
+    result = CodeRetriever(
+        embedder=HashEmbedder(max_tokens=sys.maxsize),
+        vector_store=_NoVectors(),
+        lexical_index=JsonBM25Index(directory / "lexical", tokenizer=tokenize_code),
+        reranker=PassthroughReranker(),
+        parent_store=_parent_store(directory),
+        evidence_builder=EvidencePackBuilder(
+            WhitespaceTokenCounter(), code_anchor, config.evidence
+        ),
+        # Without a model of meaning, the order of the search by words is the best one.
+        config=config.retrieval.model_copy(update={"mmr_lambda": 1.0}),
+        graph=SqliteCodeGraphStore(directory / "graph.db"),
+    ).retrieve(namespace, question)
+    for warning in result.warnings:
+        print(_printable(warning), file=sys.stderr)
+    if result.pack.truncated:
+        limit = config.evidence.max_tokens
+        print(f"some results are left out, to stay under {limit} words", file=sys.stderr)
+    if not result.pack.chunks:
         print("nothing found")
-    for symbol_id, hit in list(best.items())[: config.retrieval.top_k]:
-        print(_printable(f"{symbol_id}  {code_anchor(hit.chunk).citation_label}"))
-        for direction, arrow in _DIRECTIONS:
-            for edge_type in EdgeType:
-                found = graph.neighbors(namespace, symbol_id, {edge_type}, direction=direction)
-                for symbol in found[:_MAX_NEIGHBORS]:
-                    lines = f"{symbol.path}:{symbol.line_start}-{symbol.line_end}"
-                    print(_printable(f"  {arrow} {edge_type} {symbol.id}  {lines}"))
-                if len(found) > _MAX_NEIGHBORS:
-                    print(f"  {arrow} {edge_type} {len(found) - _MAX_NEIGHBORS} more")
+    for chunk in result.pack.chunks:
+        indent = "  " if chunk.chunk_id == chunk.anchor.symbol else ""
+        print(_printable(f"{indent}{chunk.anchor.symbol}  {chunk.anchor.citation_label}"))
+
+
+def _parent_store(directory: Path) -> ParentStore:
+    try:
+        from agentic_rag.adapters.sql.parent_store import METADATA, SqlParentStore
+        from sqlalchemy import URL, create_engine
+    except ImportError as error:
+        raise ValueError("this command needs the `cli` extra of agentic-rag-code") from error
+
+    # The index has the text of the code, which can be private.
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    engine = create_engine(URL.create("sqlite", database=str(directory / "parents.db")))
+    METADATA.create_all(engine)
+    return SqlParentStore(engine)
+
+
+class _NoVectors(InMemoryVectorStore):
+    """Takes the place of a vector store that keeps its vectors when the command ends."""
+
+    def search(
+        self,
+        namespace: Namespace,
+        vector: Vector,
+        k: int,
+        *,
+        doc_ids: AbstractSet[str] | None = None,
+    ) -> list[ScoredChunk]:
+        raise IndexNotFound("this command searches by words only", backend="arag-code")
 
 
 def _namespace(text: str) -> Namespace:
