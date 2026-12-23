@@ -25,6 +25,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "D"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["agentic_rag.types.GenerationOptions"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
