@@ -11,18 +11,22 @@ from agentic_rag.ingest.parsers.base import UNASSIGNED_NAMESPACE, UnreadableDocu
 from agentic_rag.types import Block, BlockKind, Document
 
 _LINK_SCHEMES = ("http:", "https:", "mailto:")
-_ESCAPED = str.maketrans({"(": "%28", ")": "%29", "\n": "%0a"})  # as pymupdf4llm writes a link
+# Links as pymupdf4llm writes them. The second form is for a text that has brackets itself.
+_LINK = re.compile(r"\[([^\[\]]*)\]\(([^()\n]*)\)|\]\(([^()\n]*)\)")
+_ESCAPED = str.maketrans({"(": "%28", ")": "%29", "\n": "%0a"})
 
 
 def _without_other_links(text: str, page: pymupdf.Page) -> str:
     """Replace the links that do not lead to a web page or an email address with their text."""
-    for link in page.get_links():
-        uri = link.get("uri") or ""
-        if link["kind"] == pymupdf.LINK_URI and not uri.lower().startswith(_LINK_SCHEMES):
-            target = re.escape(f"]({uri.translate(_ESCAPED)})")
-            # The second form is for a text that has brackets itself.
-            text = re.sub(rf"\[([^\[\]]*){target}|{target}", lambda m: m[1] or "]", text)
-    return text
+    uris = [link["uri"] for link in page.get_links() if link["kind"] == pymupdf.LINK_URI]
+    targets = {uri.translate(_ESCAPED) for uri in uris if not uri.lower().startswith(_LINK_SCHEMES)}
+
+    def replace(link: re.Match[str]) -> str:
+        if (link[2] or link[3]) not in targets:
+            return link[0]
+        return link[1] or "]"
+
+    return _LINK.sub(replace, text)
 
 
 class PdfParser:
