@@ -1,0 +1,15 @@
+{
+  "source": "bitcoin-academy@b78d661 services/ai/app/workers/pipeline.py",
+  "corpus": "Mastering Bitcoin 3rd ed. (CC BY-SA 4.0), scripts/fetch_rag_corpus.py @ 6d1c26e",
+  "method": "chunks is len(filter_chunks(children)) from build_parent_child_chunks. The DOCX goes through parse_docx_pages, as in Academy's ingestion. Academy cannot ingest Markdown, so that text is passed as one page.",
+  "files": {
+    "mastering-bitcoin-3e.docx": {
+      "sha256": "d4410d607fa733cdfc824368445c491c3ecf7d20bdd81387a3b7c0192bf2a58f",
+      "chunks": 1041
+    },
+    "mastering-bitcoin-3e.md": {
+      "sha256": "fd7364e7960d4dbb41af01e6c6f9cec0504c2e2695b338cd74d726dfd6889b8d",
+      "chunks": 1093
+    }
+  }
+}
