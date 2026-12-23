@@ -64,49 +64,16 @@ def test_text_is_classified_like_academy(text: str, expected: list[tuple[str, st
 @pytest.mark.parametrize(
     "heading",
     [
-        "## 32",
-        "# 44",
-        "## 34 T H E B I T C O I N S T A N D A R D",
-        "## P R O L O G U E",
-        "## B I B L I O G R A P H Y",
-        "## viii C O N T E N T S",
-        "## ~~k~~",
-        "## xiv",
-        "## xviii",
-    ],
-)
-def test_running_headers_are_dropped_without_breaking_the_paragraph(heading: str) -> None:
-    assert split(f"The nonce\n{heading}\nis a number.") == [
-        ("paragraph", "The nonce\nis a number.")
-    ]
-
-
-@pytest.mark.parametrize(
-    "heading",
-    [
         "## Introduction",
         "# Proof of Work",
         "### The UTXO Model",
         "## Chapter 3: Consensus",
         "## Bitcoin",
+        "## 32",
     ],
 )
-def test_genuine_headings_are_kept(heading: str) -> None:
+def test_every_heading_is_kept(heading: str) -> None:
     assert split(heading) == [("heading", heading.lstrip("# "))]
-
-
-def test_dropped_headings_are_reported_after_the_parser_warnings() -> None:
-    parsed = document(page("## 32\n\nText"), page("## xiv\n\n## 32", 2)).model_copy(
-        update={"metadata": {"page_count": 2, "warnings": ["page 3 has no extractable text"]}}
-    )
-
-    assert split_blocks(parsed).metadata == {
-        "page_count": 2,
-        "warnings": [
-            "page 3 has no extractable text",
-            "dropped headings that look like running headers (3): '32', 'xiv'",
-        ],
-    }
 
 
 def test_blocks_keep_their_location_and_headings_their_level() -> None:
