@@ -8,7 +8,11 @@ license = "MIT"
 dependencies = ["agentic-rag", "tree-sitter>=0.27", "tree-sitter-python>=0.25"]
 
 [project.optional-dependencies]
+cli = ["agentic-rag[sql]"]
 testing = ["agentic-rag[testing]"]
+
+[project.scripts]
+arag-code = "agentic_rag_code.cli:main"
 
 [tool.uv.sources]
 agentic-rag = { workspace = true }

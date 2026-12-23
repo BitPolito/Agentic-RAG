@@ -8,3 +8,16 @@
 - a code retriever that returns standard evidence packs.
 
 It depends only on the public ports and types of `agentic_rag`. The design is described in `docs/specs/2026-10-16-agentic-rag-design.md` (section 6).
+
+## Command line
+
+Install the package with the `cli` extra, and git.
+
+```bash
+arag-code index path/to/repository --namespace my-repo
+arag-code query "send a request with redirects" --namespace my-repo
+```
+
+`index` can be run again at any time: it writes only the files that changed and removes those that are gone. It reads Python files, and leaves out what `.gitignore` lists, virtual environments, `node_modules`, symbolic links, generated files and files over 1 MB. The index is kept in `~/.cache/arag-code`, or in the folder given with `--index-dir`.
+
+`query` prints the best symbols and, under each, its neighbours in the graph: `-> calls x` means that the symbol calls `x`, and `<- calls x` that `x` calls it. It searches by words only. Search by meaning needs a vector store that keeps its vectors on disk, which the engine does not have yet.
