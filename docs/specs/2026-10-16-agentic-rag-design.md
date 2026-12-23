@@ -210,7 +210,7 @@ The `qvac` adapter is the only Python code that knows this contract.
   - Nodes are symbols and files.
   - Edges are `defines`, `calls`, `imports`, `inherits` and `references`.
   - The graph is persisted behind a `CodeGraphStore` port. The first adapter is SQLite or networkx, decided by ADR in R1.
-- **Chunking.** One chunk per symbol, with its enclosing scope as the parent. Long bodies are split at statement boundaries.
+- **Chunking.** One chunk per symbol, with the symbol itself as the parent (ADR-0010). Long bodies are split at statement boundaries.
 - **Retrieval.**
   - `CodeRetriever` combines semantic search (code embeddings via the engine's `Embedder`), lexical search on identifiers, and graph expansion (callers, callees and definitions to depth *d*).
   - It returns a standard `EvidencePack` whose anchors carry file, symbol and line range.

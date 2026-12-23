@@ -1,6 +1,6 @@
 # 0010. Line range and parent of a code chunk
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
@@ -76,7 +76,7 @@ I tried the two fields on a copy of the engine.
 
 ## Consequences
 
-- Spec §6 ("with its enclosing scope as the parent") and the scope of #39 change to match the first decision.
+- Spec §6 and the scope of #39 named the enclosing scope as the parent. They now name the symbol itself.
 - `ParentStore` has one record for each symbol, as ADR-0008 already requires for the text of the neighbours.
 - A method is saved in its own record, in the record of its class and in that of its module, so the text of a file is stored 2.3 to 2.6 times in the packages measured.
 - When a class and one of its methods are both found, the method appears twice in the pack. In the measurements this was between 1% and 4% of the lines shown.
