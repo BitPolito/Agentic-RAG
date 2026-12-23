@@ -5,9 +5,8 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from agentic_rag.types import EvidenceChunk, EvidencePack
+from agentic_rag.types.evidence import CITATION_MARKER
 
-# No pack has a billion passages, and int() refuses very long numbers.
-_CITATION = re.compile(r"\[ref_([0-9]{1,9})\]", re.IGNORECASE)
 _UNFINISHED = re.compile(r"\[(?:r(?:e(?:f(?:_[0-9]{0,9})?)?)?)?\Z", re.IGNORECASE)
 
 
@@ -69,7 +68,7 @@ def parse_citations(pieces: Iterable[str]) -> Iterator[str | Citation]:
         end = unfinished.start() if unfinished else len(text)
         pending = text[end:]
         start = 0
-        for match in _CITATION.finditer(text, 0, end):
+        for match in CITATION_MARKER.finditer(text, 0, end):
             if match.start() > start:
                 yield text[start : match.start()]
             yield Citation(int(match[1]), match[0])

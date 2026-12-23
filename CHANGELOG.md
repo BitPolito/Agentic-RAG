@@ -14,7 +14,7 @@ Nothing is released yet. This is what works on `main` today.
 - Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable, or when a chunk and its parent are from different versions of a document.
 - The keyword search finds Chinese and Japanese words inside a sentence.
 - Optional steps around the search: `Hyde` and `Rewrite` change the question, and `Compressor` shortens the evidence.
-- `EvidencePack` version 1: passages within a token budget, each with an anchor to its source.
+- `EvidencePack` version 1: passages within a token budget, each with an anchor to its source. In the text for the model only the engine writes `[ref_N]`: one that a document contains becomes `[ref N]`.
 - Answers with citations that are checked against the evidence, tasks described as data (`Task`, `run_task`), prompts with a version (`PromptRegistry`), and a queue for a model that answers one request at a time (`QueuedLLM`).
 - A cache of answers that notices when the documents, the settings or the version of the engine change (`AnswerCache`).
 - Ports for every backend, a conformance suite for those who write an adapter (extra `testing`), and in-memory versions for tests.
