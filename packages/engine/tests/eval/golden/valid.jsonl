@@ -1,0 +1,2 @@
+{"id": "q1", "query": "What is a UTXO?", "relevant_ids": ["sec-1", "sec-2"], "relevance": {"sec-1": 2, "sec-2": 1}, "ground_truth": "An unspent transaction output.", "keywords": ["UTXO"], "category": "what"}
+{"id": "q2", "query": "How does mining work?", "relevant_ids": ["sec-3"]}
