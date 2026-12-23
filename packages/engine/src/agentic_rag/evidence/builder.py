@@ -1,16 +1,16 @@
 """Turns ranked chunks into an EvidencePack that fits the token budget."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from agentic_rag.config import EvidenceConfig
-from agentic_rag.ports import ParentStore, TokenCounter
+from agentic_rag.ports import TokenCounter
 from agentic_rag.types import (
     Chunk,
     CitationAnchor,
     EvidenceChunk,
     EvidencePack,
-    Namespace,
+    ParentChunk,
     ScoredChunk,
 )
 
@@ -25,16 +25,15 @@ class EvidencePackBuilder:
             does not know.
     """
 
-    parent_store: ParentStore
     token_counter: TokenCounter
     make_anchor: Callable[[Chunk], CitationAnchor]
     config: EvidenceConfig
 
     def build(
         self,
-        namespace: Namespace,
         query: str,
         ranked: Sequence[ScoredChunk],
+        parents: Mapping[str, ParentChunk],
         *,
         candidates: Sequence[ScoredChunk],
         dense: Sequence[ScoredChunk],
@@ -46,13 +45,12 @@ class EvidencePackBuilder:
         one never takes its place. The pack is empty if not even the best chunk fits.
 
         Args:
-            namespace: Namespace of the chunks.
             query: Question the evidence is for.
             ranked: Selected chunks, best first, with the scores of the reranker.
+            parents: Parents of the ranked chunks, by id. Some may be missing.
             candidates: Chunks before reranking. They include every ranked one.
             dense: Results of the dense search, for the similarity of each chunk.
         """
-        parents = self.parent_store.get_many(namespace, [hit.chunk.parent_id for hit in ranked])
         kept: list[ScoredChunk] = []
         passages: list[str] = []
         tokens = 0

@@ -1,0 +1,114 @@
+"""From a question to an EvidencePack."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from agentic_rag.config import RetrievalConfig
+from agentic_rag.errors import BackendUnavailable, IndexNotFound
+from agentic_rag.evidence.builder import EvidencePackBuilder
+from agentic_rag.ports import Embedder, LexicalIndex, ParentStore, Reranker, VectorStore
+from agentic_rag.retrieval.fusion import fuse
+from agentic_rag.retrieval.mmr import select_diverse
+from agentic_rag.types import EvidencePack, Namespace, ParentChunk, ScoredChunk
+
+
+@dataclass(frozen=True)
+class RetrievalResult:
+    """The evidence for a question, and what went wrong while looking for it."""
+
+    pack: EvidencePack
+    warnings: list[str]
+
+
+@dataclass(frozen=True)
+class HybridRetriever:
+    """Searches by meaning and by words, then keeps the best chunks that differ.
+
+    One search is enough to answer, and reranking, diversity and parents only improve the
+    result. When one of them is unavailable the retrieval goes on, with a warning.
+
+    Attributes:
+        warnings: Added to every result, such as those of `load_reranker`.
+    """
+
+    embedder: Embedder
+    vector_store: VectorStore
+    lexical_index: LexicalIndex
+    reranker: Reranker
+    parent_store: ParentStore
+    evidence_builder: EvidencePackBuilder
+    config: RetrievalConfig
+    warnings: Sequence[str] = ()
+
+    def retrieve(self, namespace: Namespace, question: str) -> RetrievalResult:
+        """Find the evidence for a question. The pack is empty if nothing matches.
+
+        Raises:
+            BackendUnavailable: If both searches failed and a retry may work.
+            IndexNotFound: If neither index has the namespace.
+        """
+        warnings = list(self.warnings)
+        dense, lexical = self._search(namespace, question, warnings)
+        candidates = fuse(dense, lexical, self.config)
+
+        reranked = True
+        try:
+            ranked = self.reranker.rerank(question, candidates)
+        except BackendUnavailable as error:
+            warnings.append(f"results are not reranked: {_describe(error)}")
+            reranked = False
+            # The scores of RRF are too close to each other to be weighed against similarity.
+            ranked = [ScoredChunk(hit.chunk, 1 / rank) for rank, hit in enumerate(candidates, 1)]
+
+        try:
+            selected = select_diverse(ranked, self.embedder, self.config)
+        except BackendUnavailable as error:
+            warnings.append(f"results may repeat each other: {_describe(error)}")
+            selected = ranked[: self.config.top_k]
+
+        if not reranked:
+            selected = [ScoredChunk(hit.chunk, 0.0) for hit in selected]
+        parents = self._parents(namespace, selected, warnings)
+        pack = self.evidence_builder.build(
+            question, selected, parents, candidates=candidates, dense=dense
+        )
+        return RetrievalResult(pack, warnings)
+
+    def _search(
+        self, namespace: Namespace, question: str, warnings: list[str]
+    ) -> tuple[list[ScoredChunk], list[ScoredChunk]]:
+        k = self.config.retrieve_k
+        dense: list[ScoredChunk] = []
+        failure: BackendUnavailable | IndexNotFound | None = None
+        try:
+            dense = self.vector_store.search(namespace, self.embedder.embed_query(question), k)
+        except (BackendUnavailable, IndexNotFound) as error:
+            warnings.append(f"dense search skipped: {_describe(error)}")
+            failure = error
+        try:
+            return dense, self.lexical_index.search(namespace, question, k)
+        except (BackendUnavailable, IndexNotFound) as error:
+            if failure is None:
+                warnings.append(f"lexical search skipped: {_describe(error)}")
+                return dense, []
+            # An outage says more than a missing index: a retry may work.
+            if isinstance(failure, BackendUnavailable):
+                raise failure from error
+            raise error from failure
+
+    def _parents(
+        self, namespace: Namespace, hits: Sequence[ScoredChunk], warnings: list[str]
+    ) -> Mapping[str, ParentChunk]:
+        ids = list(dict.fromkeys(hit.chunk.parent_id for hit in hits))
+        try:
+            parents = self.parent_store.get_many(namespace, ids)
+        except BackendUnavailable as error:
+            warnings.append(f"chunks are shown without the text around them: {_describe(error)}")
+            return {}
+        if missing := [parent_id for parent_id in ids if parent_id not in parents]:
+            warnings.append(f"parents not found: {', '.join(missing)}")
+        return parents
+
+
+def _describe(error: BackendUnavailable | IndexNotFound) -> str:
+    return f"{error.backend}: {error}"

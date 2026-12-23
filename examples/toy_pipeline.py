@@ -1,29 +1,29 @@
-"""Ingest three documents, search them and answer with citations, using only in-memory fakes.
+"""Ingest three documents, search them and answer with citations, using no external service.
 
 Run it with `uv run python examples/toy_pipeline.py`. It needs no model and no network.
 """
 
 from collections.abc import Mapping
 
+from agentic_rag.adapters.lexical.bm25 import BM25Index
 from agentic_rag.adapters.memory import (
     EchoLLM,
     HashEmbedder,
-    InMemoryLexicalIndex,
     InMemoryParentStore,
     InMemoryVectorStore,
     PassthroughReranker,
     WhitespaceTokenCounter,
 )
-from agentic_rag.config import RetrievalConfig
+from agentic_rag.config import EvidenceConfig, RetrievalConfig
+from agentic_rag.evidence.builder import EvidencePackBuilder
+from agentic_rag.retrieval.hybrid import HybridRetriever
 from agentic_rag.types import (
     BlockKind,
     Chunk,
     CitationAnchor,
-    EvidenceChunk,
     EvidencePack,
     Message,
     ParentChunk,
-    ScoredChunk,
 )
 
 NAMESPACE = "toy"
@@ -47,19 +47,38 @@ Every transaction pays the miner a fee, and the fees grow when blocks are full."
 }
 
 
+def make_anchor(chunk: Chunk) -> CitationAnchor:
+    """Name the document and the paragraph that readers see."""
+    return CitationAnchor(
+        doc_id=chunk.doc_id,
+        doc_name=chunk.doc_id,
+        citation_label=f"paragraph {chunk.id.split('#')[1]}",
+        section=chunk.section,
+        chunk_id=chunk.id,
+        kind=chunk.kind,
+    )
+
+
 class ToyPipeline:
-    """Hybrid retrieval in its simplest form. The real one belongs in `agentic_rag.retrieval`."""
+    """The real retrieval on in-memory backends, with a simple way to fill them."""
 
     def __init__(self) -> None:
         """Wire the fakes together."""
-        self.config = RetrievalConfig()
         self.embedder = HashEmbedder()
         self.counter = WhitespaceTokenCounter()
         self.vectors = InMemoryVectorStore()
-        self.lexical = InMemoryLexicalIndex()
+        self.lexical = BM25Index()
         self.parents = InMemoryParentStore()
-        self.reranker = PassthroughReranker()
         self.llm = EchoLLM()
+        self.retriever = HybridRetriever(
+            embedder=self.embedder,
+            vector_store=self.vectors,
+            lexical_index=self.lexical,
+            reranker=PassthroughReranker(),
+            parent_store=self.parents,
+            evidence_builder=EvidencePackBuilder(self.counter, make_anchor, EvidenceConfig()),
+            config=RetrievalConfig(),
+        )
 
     def ingest(self, documents: Mapping[str, str]) -> None:
         """Index every paragraph, with its whole document as the parent."""
@@ -88,58 +107,8 @@ class ToyPipeline:
             self.lexical.replace(NAMESPACE, name, chunks)
 
     def retrieve(self, question: str) -> EvidencePack:
-        """Search, fuse, rerank, and keep the best chunk of each document."""
-        k = self.config.retrieve_k
-        dense = self.vectors.search(NAMESPACE, self.embedder.embed_query(question), k)
-        lexical = self.lexical.search(NAMESPACE, question, k)
-        candidates = self.fuse(dense, lexical)
-
-        best: dict[str, ScoredChunk] = {}
-        for hit in self.reranker.rerank(question, candidates):
-            best.setdefault(hit.chunk.parent_id, hit)
-        selected = list(best.values())[: self.config.top_k]
-
-        parents = self.parents.get_many(NAMESPACE, [hit.chunk.parent_id for hit in selected])
-        passages = [parents[hit.chunk.parent_id].text for hit in selected]
-        similarity = {hit.chunk.id: hit.score for hit in dense}
-        position = {hit.chunk.id: index for index, hit in enumerate(candidates)}
-        return EvidencePack(
-            query=question,
-            chunks=[
-                EvidenceChunk(
-                    chunk_id=hit.chunk.id,
-                    text=hit.chunk.text,
-                    score=similarity.get(hit.chunk.id, 0.0),
-                    rerank_score=hit.score,
-                    anchor=CitationAnchor(
-                        doc_id=hit.chunk.doc_id,
-                        doc_name=hit.chunk.doc_id,
-                        citation_label=f"paragraph {hit.chunk.id.split('#')[1]}",
-                        section=hit.chunk.section,
-                        chunk_id=hit.chunk.id,
-                        kind=hit.chunk.kind,
-                    ),
-                )
-                for hit in selected
-            ],
-            total_candidates=len(candidates),
-            ordering=[position[hit.chunk.id] for hit in selected],
-            deduped_passages=passages,
-            total_tokens_estimate=sum(self.counter.count(passage) for passage in passages),
-            sources=[hit.chunk.doc_id for hit in selected],
-        )
-
-    def fuse(self, dense: list[ScoredChunk], lexical: list[ScoredChunk]) -> list[ScoredChunk]:
-        """Add the weighted scores of both searches, best first."""
-        # Lexical scores have no fixed scale, so the best one becomes 1.
-        top = max((hit.score for hit in lexical), default=1.0)
-        scores = {hit.chunk.id: self.config.dense_weight * hit.score for hit in dense}
-        for hit in lexical:
-            weighted = self.config.lexical_weight * hit.score / top
-            scores[hit.chunk.id] = scores.get(hit.chunk.id, 0.0) + weighted
-        chunks = {hit.chunk.id: hit.chunk for hit in [*dense, *lexical]}
-        fused = [ScoredChunk(chunks[chunk_id], score) for chunk_id, score in scores.items()]
-        return sorted(fused, key=lambda hit: hit.score, reverse=True)
+        """Find the evidence. Nothing here can fail, so there are no warnings to show."""
+        return self.retriever.retrieve(NAMESPACE, question).pack
 
     def answer(self, pack: EvidencePack) -> str:
         """Ask the LLM to answer from the evidence."""
