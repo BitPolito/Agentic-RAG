@@ -99,6 +99,7 @@ class ImportedName:
             In TypeScript "default" for the default export, and None for the whole module, with
             no alias when nothing gets a name, as in `import "./setup"`.
         alias: The name after `as`.
+        exported: True for `export ... from`, which gives no name to the file itself.
     """
 
     scope: str
@@ -106,6 +107,7 @@ class ImportedName:
     name: str | None
     alias: str | None
     line: int
+    exported: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,6 +129,8 @@ class CallSite:
 @dataclass(frozen=True)
 class Binding:
     """A name given a value by something else than a definition, an import or a parameter.
+
+    In TypeScript also a name that definitions in different blocks of the same scope share.
 
     Attributes:
         scope: Qualified name of the symbol the name belongs to.

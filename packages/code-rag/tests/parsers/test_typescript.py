@@ -529,3 +529,12 @@ def test_a_long_chain_of_calls_keeps_only_the_end_of_its_names() -> None:
     assert found[-1] == "a.b"
     assert found[-50] == "a.b" + "().b" * 49
     assert found[-51] == "()" + ".b()" * 49 + ".b"
+
+
+def test_only_what_is_exported_from_another_module_is_marked() -> None:
+    source = "import { a } from './x'; export { b } from './x'; export * from './x'; export { a };"
+    assert [(i.name, i.exported) for i in extract("a.ts", source).imports] == [
+        ("a", False),
+        ("b", True),
+        ("*", True),
+    ]

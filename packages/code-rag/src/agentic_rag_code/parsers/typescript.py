@@ -2,6 +2,7 @@
 
 import inspect
 import re
+from collections import Counter
 from collections.abc import Iterator
 
 import tree_sitter_typescript
@@ -99,6 +100,7 @@ def extract(path: str, source: str) -> FileSymbols:
             if (called := _called(node)) and (callee := _callee(called)):
                 calls.append(CallSite(scope, callee, called.end_point.row + 1))
             nodes += reversed(children)
+        bindings += [Binding(scope, name) for name in _repeated(definitions)]
         scopes += reversed(list(_define(symbol, definitions)))
     return FileSymbols(
         path,
@@ -126,6 +128,18 @@ def _definition(node: Node) -> Node | None:
         if value and value.type in (*_FUNCTION_VALUES, "class"):
             return value
     return None
+
+
+def _repeated(definitions: list[tuple[Node, Node]]) -> list[str]:
+    """Return the names that functions or classes in different blocks of a scope share."""
+    # Overloads have no body, and the members of a class have no blocks around them.
+    kinds = (*_FUNCTIONS[:2], *_FUNCTION_VALUES, *_CLASSES)
+    counts = Counter(
+        _name(node)
+        for node, value in definitions
+        if value.type in kinds and node.type != "public_field_definition"
+    )
+    return [name for name, count in counts.items() if count > 1]
 
 
 def _in_named_class(member: Node) -> bool:
@@ -312,7 +326,7 @@ def _imported_names(node: Node, scope: str) -> Iterator[ImportedName]:
         if not names:  # `import "x"` and `export * from "x"`
             names = [(None if node.type == "import_statement" else "*", None)]
         for name, alias in names:
-            yield ImportedName(scope, module, name, alias, line)
+            yield ImportedName(scope, module, name, alias, line, node.type == "export_statement")
 
 
 def _clause_names(clauses: list[Node]) -> Iterator[tuple[str | None, str | None]]:

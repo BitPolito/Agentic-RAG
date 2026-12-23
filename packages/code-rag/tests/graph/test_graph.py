@@ -428,35 +428,31 @@ def test_the_result_does_not_depend_on_the_order_of_the_files() -> None:
     assert build(FIXTURE) == build(dict(reversed(FIXTURE.items())))
 
 
-def test_typescript_names_are_never_resolved_with_the_rules_of_python() -> None:
+def test_names_never_lead_from_one_language_to_the_other() -> None:
     python = {
         "config.py": "def load(): ...",
         "lib/api.py": "def get(): ...",
-        "main.py": "from lib.api import get\nget()",
+        "main.py": "from lib.api import get\nfrom .web import a\nget()\na.own()",
     }
     source = """
-        import { load } from 'config';
-        import { get } from 'lib/api';
+        import { load } from './config.py';
+        import { get } from './lib/api';
         load();
         get();
         function own() {}
         own();
-        @load class C extends D { own() {} field = own(); }
-        class D {}
+        @load class C extends Base {}
         """
     files = [extract(path, text) for path, text in python.items()]
-    files += [typescript.extract(path, source) for path in ("web/a.ts", "lib/api.ts")]
+    files += [typescript.extract(path, dedent(source)) for path in ("web.ts", "web/a.ts")]
     graph = build_graph("fixture", files)
-    for path in ("web/a.ts", "lib/api.ts"):
+    for path in ("web.ts", "web/a.ts"):
         edges = graph[path][1]
-        defined = targets(edges, EdgeType.DEFINES)
-        assert defined == [f"{path}::{name}" for name in ("own", "C", "C.own", "D")]
-        others = [edge for edge in edges if edge.type is not EdgeType.DEFINES]
-        assert {edge.type for edge in others} == set(EdgeType) - {EdgeType.DEFINES}
-        assert all(edge.unresolved for edge in others)
-        assert targets(edges, EdgeType.IMPORTS) == ["?config.load", "?lib/api.get"]
-    # The files in the other language change nothing for Python.
-    assert targets(graph["main.py"][1]) == ["lib/api.py::get"]
+        assert targets(edges) == ["?load", "?get", f"{path}::own"]
+        assert targets(edges, EdgeType.IMPORTS) == ["?./config.py.load", "?./lib/api.get"]
+        assert targets(edges, EdgeType.REFERENCES) == ["?load"]
+        assert targets(edges, EdgeType.INHERITS) == ["?Base"]
+    assert targets(graph["main.py"][1]) == ["lib/api.py::get", "?a.own"]
 
 
 def test_the_repository_must_be_a_slug() -> None:
