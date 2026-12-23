@@ -50,6 +50,10 @@ def fail_after(llm: LlamaCppLLM, calls: int, monkeypatch: pytest.MonkeyPatch) ->
 
     def fail(tokens: Sequence[int]) -> None:
         if not left[0]:
+            # A failed batch leaves its results behind, but is not counted as read.
+            read = llm._llama.n_tokens
+            evaluate([0])
+            llm._llama.n_tokens = read
             raise RuntimeError("llama_decode returned -3")
         left[0] -= 1
         evaluate(tokens)
@@ -117,8 +121,13 @@ def test_a_failure_in_the_middle_of_a_stream_leaves_nothing_behind(
         with pytest.raises(BackendUnavailable, match="llama_decode") as caught:
             for piece in model.stream(COUNT):
                 pieces.append(piece)
-    assert pieces
-    assert isinstance(caught.value.__cause__, RuntimeError)
+        assert pieces
+        assert isinstance(caught.value.__cause__, RuntimeError)
+
+        patch.undo()
+        fail_after(model, 1, patch)
+        with pytest.raises(BackendUnavailable):
+            model.generate(CAPITAL)
     assert model.generate(CAPITAL).strip(" .") == "Paris"
 
 

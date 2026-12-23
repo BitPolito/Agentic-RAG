@@ -17,7 +17,7 @@ from jsonschema import SchemaError
 from jsonschema.validators import validator_for
 from llama_cpp.llama_chat_format import Jinja2ChatFormatter
 
-from agentic_rag.adapters.local.reasoning import CLOSE, OPEN, without_reasoning
+from agentic_rag.adapters.local.reasoning import OPEN, without_reasoning
 from agentic_rag.errors import (
     AgenticRagError,
     BackendUnavailable,
@@ -192,17 +192,14 @@ class LlamaCppLLM:
         """Yield what the model writes, reasoning included."""
         with self._lock:
             prompt = self._prompt(messages, thinking=options.thinking and grammar is None)
-            # Some templates open the reasoning themselves, so the model only closes it.
-            reasoning = prompt.rstrip().endswith(OPEN)
-            if reasoning and grammar:
-                prompt += CLOSE
             tokens = self._llama.tokenize(prompt.encode(), add_bos=False, special=True)
             if len(tokens) >= self._llama.n_ctx():
                 raise AgenticRagError(
                     f"the conversation has {len(tokens)} tokens, the context {self._llama.n_ctx()}",
                     backend=BACKEND,
                 )
-            if reasoning and not grammar:
+            if prompt.rstrip().endswith(OPEN) and grammar is None:
+                # Some templates open the reasoning themselves, so the model only closes it.
                 yield OPEN
             try:
                 with closing(
@@ -222,7 +219,7 @@ class LlamaCppLLM:
                         if choice["text"]:
                             yield choice["text"]
             except Exception as error:
-                # Otherwise the next generation could reuse what this one left half done.
+                # Otherwise the same question would continue from the half-computed state.
                 self._llama.reset()
                 raise BackendUnavailable(str(error), backend=BACKEND) from error
             if choice["finish_reason"] == "length":
