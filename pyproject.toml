@@ -48,6 +48,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["packages"]
 addopts = "--cov=agentic_rag --cov=agentic_rag_code --cov-report=term-missing"
+markers = ["corpus: needs the open corpus in data/corpora, skipped when it is missing"]
 
 [tool.importlinter]
 root_packages = ["agentic_rag", "agentic_rag_code"]
