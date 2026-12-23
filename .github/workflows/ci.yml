@@ -114,6 +114,7 @@ jobs:
           check engine "agentic-rag[pdf]" agentic_rag.ingest.parsers.pdf
           check engine "agentic-rag[office]" "agentic_rag.ingest.parsers.docx, agentic_rag.ingest.parsers.pptx"
           check engine "agentic-rag[sql]" $a.sql.parent_store
+          check engine "agentic-rag[vector]" $a.vector.sqlite
           check engine "agentic-rag[redis]" $a.cache.redis
           check engine "agentic-rag[flashrank]" $a.rerank.flashrank
           check engine "agentic-rag[cross-encoder]" $a.rerank.cross_encoder

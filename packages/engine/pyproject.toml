@@ -21,6 +21,7 @@ office = ["python-docx", "python-pptx"]
 redis = ["redis>=8"]
 sql = ["sqlalchemy>=2.0"]
 testing = ["pytest>=9.2.0"]
+vector = ["numpy>=2"]
 
 [build-system]
 requires = ["hatchling"]

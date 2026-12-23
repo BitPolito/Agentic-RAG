@@ -53,12 +53,17 @@ sql = [
 testing = [
     { name = "pytest" },
 ]
+vector = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "flashrank", marker = "extra == 'flashrank'", specifier = ">=0.2.10" },
     { name = "jsonschema", marker = "extra == 'local'", specifier = ">=4.26" },
     { name = "llama-cpp-python", marker = "extra == 'local'", specifier = ">=0.3.38" },
+    { name = "numpy", marker = "extra == 'vector'", specifier = ">=2" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pymupdf", marker = "extra == 'pdf'", specifier = ">=2.3" },
@@ -71,7 +76,7 @@ requires-dist = [
     { name = "sqlalchemy", marker = "extra == 'sql'", specifier = ">=2.0" },
     { name = "tokenizers", marker = "extra == 'flashrank'", specifier = "<1" },
 ]
-provides-extras = ["pdf", "flashrank", "cross-encoder", "local", "office", "redis", "sql", "testing"]
+provides-extras = ["pdf", "flashrank", "cross-encoder", "local", "office", "redis", "sql", "testing", "vector"]
 
 [[package]]
 name = "agentic-rag-code"
@@ -114,7 +119,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "agentic-rag", extra = ["office", "pdf", "redis", "sql"] },
+    { name = "agentic-rag", extra = ["office", "pdf", "redis", "sql", "vector"] },
     { name = "import-linter" },
     { name = "mypy" },
     { name = "psycopg", extra = ["binary"] },
@@ -138,7 +143,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "agentic-rag", extras = ["office", "pdf", "redis", "sql"], editable = "packages/engine" },
+    { name = "agentic-rag", extras = ["office", "pdf", "redis", "sql", "vector"], editable = "packages/engine" },
     { name = "import-linter" },
     { name = "mypy" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
