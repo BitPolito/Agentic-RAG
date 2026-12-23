@@ -17,6 +17,12 @@ class ChunkingConfig(BaseModel):
     child_max_words: int = 350
     child_max_tokens: int = 400
 
+    @model_validator(mode="after")
+    def _overlap_leaves_room_for_new_words(self) -> Self:
+        if not 0 <= self.child_overlap < min(self.child_words, self.child_max_words):
+            raise ValueError("child_overlap must be less than child_words and child_max_words")
+        return self
+
 
 class RetrievalConfig(BaseModel):
     """Candidate pool, fusion and diversity settings."""
