@@ -1,15 +1,16 @@
 """From a question to an EvidencePack."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from agentic_rag.config import RetrievalConfig
-from agentic_rag.errors import BackendUnavailable, IndexNotFound
+from agentic_rag.errors import AgenticRagError, BackendUnavailable, IndexNotFound
 from agentic_rag.evidence.builder import EvidencePackBuilder
 from agentic_rag.ports import Embedder, LexicalIndex, ParentStore, Reranker, VectorStore
+from agentic_rag.retrieval.compressor import Compressor
 from agentic_rag.retrieval.fusion import fuse
 from agentic_rag.retrieval.mmr import select_diverse
-from agentic_rag.types import EvidencePack, Namespace, ParentChunk, ScoredChunk
+from agentic_rag.types import EvidencePack, Namespace, ParentChunk, ScoredChunk, Vector
 
 
 @dataclass(frozen=True)
@@ -24,10 +25,12 @@ class RetrievalResult:
 class HybridRetriever:
     """Searches by meaning and by words, then keeps the best chunks that differ.
 
-    One search is enough to answer, and reranking, diversity and parents only improve the
-    result. When one of them is unavailable the retrieval goes on, with a warning.
+    One search is enough to answer, and every other step only improves the result. When one of
+    them is unavailable the retrieval goes on, with a warning.
 
     Attributes:
+        transform: Changes the question for the dense search, such as `Hyde` or `Rewrite`.
+        compressor: Shortens the evidence.
         warnings: Added to every result, such as those of `load_reranker`.
     """
 
@@ -38,6 +41,8 @@ class HybridRetriever:
     parent_store: ParentStore
     evidence_builder: EvidencePackBuilder
     config: RetrievalConfig
+    transform: Callable[[str], str] | None = None
+    compressor: Compressor | None = None
     warnings: Sequence[str] = ()
 
     def retrieve(self, namespace: Namespace, question: str) -> RetrievalResult:
@@ -72,6 +77,11 @@ class HybridRetriever:
         pack = self.evidence_builder.build(
             question, selected, parents, candidates=candidates, dense=dense
         )
+        if self.compressor:
+            try:
+                pack = self.compressor.compress(pack)
+            except AgenticRagError as error:
+                warnings.append(f"the evidence is not compressed: {_describe(error)}")
         return RetrievalResult(pack, warnings)
 
     def _search(
@@ -81,7 +91,7 @@ class HybridRetriever:
         dense: list[ScoredChunk] = []
         failure: BackendUnavailable | IndexNotFound | None = None
         try:
-            dense = self.vector_store.search(namespace, self.embedder.embed_query(question), k)
+            dense = self.vector_store.search(namespace, self._embed(question, warnings), k)
         except (BackendUnavailable, IndexNotFound) as error:
             warnings.append(f"dense search skipped: {_describe(error)}")
             failure = error
@@ -95,6 +105,19 @@ class HybridRetriever:
             if isinstance(failure, BackendUnavailable):
                 raise failure from error
             raise error from failure
+
+    def _embed(self, question: str, warnings: list[str]) -> Vector:
+        if self.transform:
+            try:
+                transformed = self.transform(question)
+            except AgenticRagError as error:
+                warnings.append(f"the question is not transformed: {_describe(error)}")
+            else:
+                try:
+                    return self.embedder.embed_query(transformed)
+                except ValueError as error:  # the model wrote more than the embedder accepts
+                    warnings.append(f"the question is not transformed: {error}")
+        return self.embedder.embed_query(question)
 
     def _parents(
         self, namespace: Namespace, hits: Sequence[ScoredChunk], warnings: list[str]
@@ -110,5 +133,5 @@ class HybridRetriever:
         return parents
 
 
-def _describe(error: BackendUnavailable | IndexNotFound) -> str:
+def _describe(error: AgenticRagError) -> str:
     return f"{error.backend}: {error}"
