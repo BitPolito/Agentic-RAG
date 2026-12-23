@@ -16,7 +16,7 @@ _PIECE = re.compile(
     r"|(?:^\|[^\n]*(?:\n|\Z))+"  # table
     # A sentence, which ends at its last mark or before a blank line, a table or code.
     r"|\S(?:(?!\n\s*\n|\n```|\n\|).)*?"
-    r"(?:[.!?](?=\s|\Z)|[\u3002\uff01\uff1f]|(?=\n\s*\n|\n```|\n\||\s*\Z))",
+    r"(?:[.!?](?=\s|\Z)|[\u3002\uff01\uff1f]|(?=\n\s*\n|\n```|\n\||(?<!\s)\s*\Z))",
     re.DOTALL | re.MULTILINE,
 )
 

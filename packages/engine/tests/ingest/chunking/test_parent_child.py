@@ -1,6 +1,7 @@
 """Ported from Academy's test_pipeline_internals.py, plus the token cap and the warnings."""
 
 import re
+import time
 
 import pytest
 from agentic_rag.adapters.memory import WhitespaceTokenCounter
@@ -332,3 +333,18 @@ def test_the_fake_counter_fits_the_port() -> None:
     result = chunk_document(document(words(200)), WhitespaceTokenCounter(), ChunkingConfig())
 
     assert [child.token_count for child in result.chunks] == [200]
+
+
+@pytest.mark.parametrize(
+    "blocks",
+    [
+        [Block(kind=BlockKind.HEADING, text=f"Name{'_' * 100_000}x", level=1)],
+        [Block(kind=BlockKind.PARAGRAPH, text=f"_Figure {'1' * 200_000}{' word' * 40}")],
+        [Block(kind=BlockKind.PARAGRAPH, text="word " * 40)] * 60_000,
+    ],
+    ids=["underscores in a heading", "a caption without an end", "many paragraphs"],
+)
+def test_chunking_takes_a_time_proportional_to_the_text(blocks: list[Block]) -> None:
+    start = time.perf_counter()
+    chunk_document(document(*blocks), WhitespaceTokenCounter(), ChunkingConfig())
+    assert time.perf_counter() - start < 10

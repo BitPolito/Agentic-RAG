@@ -1,4 +1,5 @@
 import random
+import time
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -127,3 +128,9 @@ def test_random_passages_give_only_text_of_the_source() -> None:
         after, _ = compress(pack(text), *numbers)
         chosen = "".join(text[slice(*spans[number - 1])] for number in sorted(numbers))
         assert "".join(after.deduped_passages[0].split()) == "".join(chosen.split())
+
+
+def test_a_long_blank_is_split_in_a_time_proportional_to_its_length() -> None:
+    start = time.perf_counter()
+    assert split_pieces(f"a{' ' * 100_000}b") == [(0, 100_002)]
+    assert time.perf_counter() - start < 5
