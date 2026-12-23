@@ -34,6 +34,11 @@ _WRAPPERS = (
     "non_null_expression",
 )
 _PREFIXED = ("await_expression", "unary_expression")
+# Nodes whose children can be separated, and clauses that continue a statement.
+_BLOCKS = ("program", "statement_block", "class_body", "interface_body", "enum_body", "switch_body")
+_JSX_PARTS = ("jsx_element", "jsx_self_closing_element", "jsx_expression")
+_CASES = ("switch_case", "switch_default")
+_CLAUSES = ("else_clause", "catch_clause", "finally_clause")
 # Nodes that give a name a value, with the field that has the name.
 _TARGETS = {
     "variable_declarator": "name",
@@ -56,12 +61,7 @@ def extract(path: str, source: str) -> FileSymbols:
             ".tsx".
         source: Text of the file. Only `\n` ends a line.
     """
-    # A lone surrogate has no UTF-8 form.
-    data = source.encode(errors="replace")
-    is_tsx = path.endswith(".tsx")
-    grammar = tree_sitter_typescript.language_tsx if is_tsx else None
-    language = Language((grammar or tree_sitter_typescript.language_typescript)())
-    root = Parser(language).parse(data).root_node
+    root = _parse(source, jsx=path.endswith(".tsx"))
     line_count = source.count("\n") + (not source.endswith("\n"))
     module = ParsedSymbol(SymbolKind.MODULE, "<module>", None, "", None, 1, line_count)
 
@@ -435,3 +435,55 @@ def _unquoted(node: Node) -> str:
 
 def _text(node: Node) -> str:
     return (node.text or b"").decode()
+
+
+def statement_lines(source: str) -> dict[int, int]:
+    """Return the lines where a file can be cut without cutting a statement, with their depth.
+
+    The depth has the same meaning as for Python. A function inside an expression, such as the
+    callback of a test, can be cut between its statements too, and a JSX element between its
+    children, because they can be most of a file.
+    """
+    root = _parse(source, jsx=True)
+    if root.has_error:  # maybe a cast such as `<T>value`, which JSX does not allow
+        root = _parse(source, jsx=False)
+    lines = source.encode(errors="replace").split(b"\n")
+    cuts: dict[int, int] = {}
+
+    def add(node: Node, depth: int, before: bytes = b"") -> bool:
+        row, column = node.start_point
+        if lines[row][:column].strip(b" \t" + before):
+            return False
+        cuts[row + 1] = depth
+        return True
+
+    nodes = [(root, 0)]
+    while nodes:
+        node, depth = nodes.pop()
+        if node.type in _CLAUSES:
+            add(node, 2 * depth - 1, before=b"}")
+        parts = []
+        if node.type in _BLOCKS:
+            parts = node.named_children
+        elif node.type in _CASES:
+            parts = node.children_by_field_name("body")
+        elif node.type == "jsx_element":
+            parts = [child for child in node.named_children if child.type in _JSX_PARTS]
+        previous = ""
+        for part in parts:
+            if previous == "decorator" and part.type == "comment":
+                continue
+            alone = previous != "decorator" and add(part, 2 * depth + (previous == "comment"))
+            is_note = part.type == "jsx_expression" and part.named_children[:1]
+            type_ = part.named_children[0].type if is_note else part.type
+            # A comment at the end of a line explains that line, not the next.
+            previous = type_ if alone or type_ == "decorator" else ""
+        nodes += [(child, depth + bool(parts)) for child in node.named_children]
+    return cuts
+
+
+def _parse(source: str, *, jsx: bool) -> Node:
+    typescript = tree_sitter_typescript
+    language = typescript.language_tsx() if jsx else typescript.language_typescript()
+    # A lone surrogate has no UTF-8 form.
+    return Parser(Language(language)).parse(source.encode(errors="replace")).root_node

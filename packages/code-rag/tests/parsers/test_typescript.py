@@ -1,7 +1,7 @@
 from textwrap import dedent
 
 import pytest
-from agentic_rag_code.parsers.typescript import extract
+from agentic_rag_code.parsers.typescript import extract, statement_lines
 from agentic_rag_code.types import CallSite, ExportedName, FileSymbols, ParsedSymbol, SymbolKind
 
 COURSE_CARD = """\
@@ -426,3 +426,57 @@ def test_only_the_nearest_jsdoc_comment_counts() -> None:
     assert (found["b"].docstring, found["b"].line_start) == (None, 12)
     assert found["N"].docstring is None
     assert (found["M"].docstring, found["M"].line_start) == ("Of M.", 14)
+
+
+def depths(source: str) -> list[int | None]:
+    """Return the depth of the cut before each line, or None where a cut is wrong."""
+    cuts = statement_lines(source)
+    return [cuts.get(line) for line in range(1, source.count("\n") + 2)]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("a(\n  1,\n);\nb()", [0, None, None, 0]),
+        ("if (a) {\n  b();\n  c();\n} else {\n  d();\n}", [0, 2, 2, 1, 2, None]),
+        ("try {\n  a();\n}\ncatch {\n} finally {\n}", [0, 2, None, 1, 1, None]),
+        ("if (a)\n  b();", [0, None]),
+        (
+            "switch (a) {\n  case 1:\n    b();\n    c();\n  default:\n    d();\n}",
+            [0, 2, 4, 4, 2, 4, None],
+        ),
+        ("it('x', () => {\n  a();\n  b();\n});", [0, 2, 2, None]),
+        ("class A {\n  x = 1;\n  m() {\n    a();\n  }\n}", [0, 2, 2, 4, None, None]),
+        ("interface A {\n  b: 1;\n  c: 2;\n}\nenum E {\n  F,\n}", [0, 2, 2, None, 0, 2, None]),
+        # What does not start on its own line.
+        ("a(\n  1\n); b();\nc(); d()", [0, None, None, 0]),
+        ("const a = `\nb();\n`;", [0, None, None]),
+        # A comment goes with what follows it, and a decorator is a part of its method.
+        ("a(); // One.\n// Two.\nb();\n/*\nThree. */\nc();", [0, 0, 1, 0, None, 1]),
+        ("class A {\n  @b()\n  @c() // Why.\n  m() {}\n  n() {}\n}", [0, 2, None, None, 2, None]),
+    ],
+)
+def test_lines_where_a_file_can_be_cut(source: str, expected: list[int | None]) -> None:
+    assert depths(source) == expected
+
+
+def test_a_jsx_element_can_be_cut_between_its_children() -> None:
+    source = """const a = (
+  <div
+    id="x"
+  >
+    {/* The title. */}
+    <h1>
+      text
+    </h1>
+    {b && (
+      <B />
+    )}
+  </div>
+);"""
+    expected = [0, None, None, None, 2, 3, None, None, 2, None, None, None, None]
+    assert depths(source) == expected
+
+
+def test_a_cast_does_not_change_where_a_file_can_be_cut() -> None:
+    assert depths("const a = <A>b;\nif (a) {\n  c();\n}\nd();") == [0, 0, 2, None, 0]
