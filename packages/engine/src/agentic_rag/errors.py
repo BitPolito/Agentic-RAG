@@ -4,6 +4,8 @@ Invalid arguments raise `ValueError` instead.
 """
 
 from collections.abc import Sequence
+from functools import partial
+from typing import Any
 
 
 class AgenticRagError(Exception):
@@ -13,6 +15,10 @@ class AgenticRagError(Exception):
         """Store the name of the backend that failed."""
         super().__init__(message)
         self.backend = backend
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Let pickle pass the backend, which it cannot do for a keyword argument."""
+        return partial(type(self), backend=self.backend), self.args, self.__dict__
 
 
 class BackendUnavailable(AgenticRagError):
