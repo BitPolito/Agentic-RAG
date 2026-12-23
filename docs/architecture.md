@@ -49,7 +49,7 @@ registry.register(".pdf", ProcessParser(PdfParser(config), timeout_seconds=..., 
 ```
 
 - **Threads.** PyMuPDF does not support several threads. Without the wrapper, an application parses one PDF at a time, with a lock or a single worker thread. With it, several threads can parse at once.
-- **Limits.** The engine has no default for them, so measure your own files. The time includes the start of the process, about a second for each file. The memory works only on Linux, and is an error on other systems. It counts the address space, and most of that is the libraries: in CI, a PDF with 20 pages of text needs 1000 MB. Over a limit, `parse` raises `UnreadableDocument`. For the memory, the message can also be the parser's own, for example that the file is damaged, because the library sees only that something failed.
+- **Limits.** The engine has no default for them, so measure your own files. The time includes the start of the process, about a second for each file. The memory works only on Linux, and is an error on other systems. It counts the address space, and most of that is the libraries: in CI, a PDF with 20 pages of text needs 1000 MB. Over a limit, `parse` raises `UnreadableDocument`. For the memory, the message is often the parser's own, that the file is damaged, because PyMuPDF does not say that it got no memory. It can also stop answering, and then the limit of time ends it.
 - **Main script.** The script that starts the application needs the `if __name__ == "__main__"` guard, because the new process imports it again. The parser has to be picklable.
 - **No sandbox.** The process has the user, the files and the network of the application. Only its time and memory are limited.
 
