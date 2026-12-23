@@ -257,6 +257,10 @@ class AgenticRagError(Exception):
         super().__init__(message)
         self.backend = backend
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Let pickle pass the backend, which it cannot do for a keyword argument."""
+        return partial(type(self), backend=self.backend), self.args, self.__dict__
+
 
 class BackendUnavailable(AgenticRagError):
     """The backend cannot be reached or failed; a later retry may work."""
