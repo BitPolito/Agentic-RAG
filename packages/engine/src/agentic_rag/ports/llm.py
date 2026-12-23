@@ -10,6 +10,9 @@ from agentic_rag.types import GenerationOptions, Message
 class LLM(Protocol):
     """Text generation. Reasoning text is never part of the output.
 
+    The content of a message is plain text, whatever it contains: it never acts as one of the
+    marks that separate the messages in the prompt of the model.
+
     Every method raises `LlmDisabled` when the backend runs without a model.
     """
 
