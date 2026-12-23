@@ -1,6 +1,6 @@
 # 0012. Evidence markers and the text of the passages
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
@@ -21,7 +21,7 @@ The format is part of the `EvidencePack` v1 contract. Academy builds the same bl
 
 **D. Passages as structured data**, such as JSON or XML elements with an id. The limits of each passage are clear, and the text inside is escaped. The prompts, the parser and the fixtures change, and escaping makes code and formulas harder to read for the model. This is a new version of the contract.
 
-## Recommendation
+## Decision
 
 Option B. It gives each marker one meaning and leaves the format as it is.
 

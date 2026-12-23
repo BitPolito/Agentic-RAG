@@ -98,6 +98,16 @@ def test_a_repository_goes_into_every_store(repo: Setup) -> None:
     )
 
 
+def test_typescript_files_are_indexed_next_to_python(repo: Setup) -> None:
+    (repo.root / "card.tsx").write_text("export const Card = () => <Row>apple</Row>;\n")
+    (repo.root / "api.ts").write_text("export interface Api {\n  apple: <T>(x: T) => T;\n}\n")
+    report = repo.index()
+
+    assert (report.files, report.warnings) == (4, [])
+    assert repo.found("apple") >= {"repo:a.py::apple", "repo:api.ts::Api", "repo:card.tsx::Card"}
+    assert repo.callers("a.py::apple") == ["repo:b.py::banana"]
+
+
 def test_unchanged_files_are_not_embedded_again(repo: Setup) -> None:
     repo.index()
     assert repo.index().written == 0
