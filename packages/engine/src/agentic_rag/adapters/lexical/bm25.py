@@ -43,8 +43,7 @@ class BM25Index(DocumentStore[tuple[Chunk, Counter[str]]]):
 
     def replace(self, namespace: Namespace, doc_id: str, chunks: Sequence[Chunk]) -> None:
         """Make these the only chunks of the document."""
-        records = [(chunk, Counter(tokenize(chunk.text))) for chunk in chunks]
-        self._write(namespace, doc_id, chunks, records)
+        self._write(namespace, doc_id, chunks, count_words(chunks))
 
     def search(
         self,
@@ -82,3 +81,8 @@ class BM25Index(DocumentStore[tuple[Chunk, Counter[str]]]):
                 # Together the synonyms weigh less than the word itself.
                 weights[other] = max(weights.get(other, 0.0), 1 / (len(others) + 1))
         return weights
+
+
+def count_words(chunks: Sequence[Chunk]) -> list[tuple[Chunk, Counter[str]]]:
+    """Return each chunk with the number of times it contains each word."""
+    return [(chunk, Counter(tokenize(chunk.text))) for chunk in chunks]
