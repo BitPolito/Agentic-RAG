@@ -16,6 +16,7 @@ def build_section_tree(root_id: str, sections: Sequence[Section]) -> list[Sectio
     """
     nodes: list[SectionNode] = []
     ids: set[str] = set()
+    next_copy: dict[str, int] = {}
     start = 0
     while start < len(sections):
         section = sections[start]
@@ -26,10 +27,11 @@ def build_section_tree(root_id: str, sections: Sequence[Section]) -> list[Sectio
 
         slug = _slug(section.title)
         node_id = f"{root_id}/{slug}"
-        copy = 2
+        copy = next_copy.get(slug, 2)
         while node_id in ids:
             node_id = f"{root_id}/{slug}-{copy}"
             copy += 1
+        next_copy[slug] = copy
         ids.add(node_id)
 
         pages = [item.page_end for item in sections[start:end] if item.page_end is not None]
