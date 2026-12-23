@@ -33,14 +33,13 @@ Nothing is released yet. This is what works on `main` today.
 
 **`agentic-rag-code`**
 
-- `arag-code index` and `arag-code query`, to index a Python repository and search it by words (extra `cli`).
+- `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
-- A graph of symbols, imports and calls for Python (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
+- A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
 
 ### Known limits
 
 - The only `VectorStore` is in memory, so an application has to bring its own to keep the vectors.
-- `agentic-rag-code` reads only Python.
 - There is no tool yet to measure retrieval on a golden set.
 
 [Unreleased]: https://github.com/BitPolito/Agentic-RAG/commits/main
