@@ -1,1 +1,1 @@
-"""Declarative agent runtime: task graphs, tools and retrieval policies."""
+"""Declarative agent runtime: tasks, tools and retrieval policies."""
