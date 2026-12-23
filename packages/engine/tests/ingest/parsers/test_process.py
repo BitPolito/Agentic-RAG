@@ -140,7 +140,9 @@ def test_an_interrupted_application_leaves_no_process(tmp_path: Path) -> None:
 
 def test_the_process_ends_at_the_limit_without_the_application(tmp_path: Path) -> None:
     ours, theirs = multiprocessing.Pipe()
-    process = multiprocessing.get_context("spawn").Process(target=_answer, args=(theirs, 1, None))
+    process = multiprocessing.get_context("spawn").Process(
+        target=_answer, args=(theirs, 1, None), daemon=True
+    )
     process.start()
     ours.send_bytes(pickle.dumps((Hangs(), tmp_path / "slow.pdf")))
 
@@ -158,9 +160,24 @@ def test_a_parser_over_the_limit_of_memory_is_stopped() -> None:
     assert str(error.value) == "large.pdf: parsing needs more than the 1000 MB allowed"
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux has the limit of memory")
+def test_a_library_that_gets_no_memory_makes_the_document_unreadable(tmp_path: Path) -> None:
+    import pymupdf
+    from agentic_rag.ingest.parsers.pdf import PdfParser
+
+    path = tmp_path / "keys.pdf"
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((72, 72), "Keys sign payments.")
+    pdf.save(path)
+
+    # PyMuPDF does not raise MemoryError, so the message is the parser's own or that of a crash.
+    with pytest.raises(UnreadableDocument, match=r"^keys\.pdf: "):
+        ProcessParser(PdfParser(), 60, 500).parse(path)
+
+
 def test_a_process_that_ends_suddenly_is_an_unreadable_document() -> None:
     with pytest.raises(UnreadableDocument) as error:
-        ProcessParser(EndsItsProcess(), 60).parse(Path("crash.pdf"))
+        ProcessParser(EndsItsProcess(), 20).parse(Path("crash.pdf"))
 
     assert str(error.value) == "crash.pdf: the process that parsed the file ended without a result"
 

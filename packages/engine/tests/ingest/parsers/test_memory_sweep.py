@@ -15,15 +15,19 @@ from agentic_rag.ingest.parsers.process import ProcessParser
 def test_sweep(tmp_path: Path) -> None:
     path = tmp_path / "notes.pdf"
     pdf = pymupdf.open()
-    for _ in range(20):
+    image = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 9000, 9000))
+    image.clear_with(120)
+    for number in range(6):
         page = pdf.new_page()
+        if number % 2:
+            page.insert_image((72, 72, 500, 700), pixmap=image)
         for line in range(35):
             page.insert_text((72, 72 + 18 * line), f"Line {line}: keys sign payments.")
     pdf.save(path)
     expected = PdfParser().parse(path)
     rows = []
-    for limit in (200, 300, *range(800, 1020, 10)):
-        for _ in range(2):
+    for limit in range(950, 2050, 50):
+        for _ in range(1):
             start = time.monotonic()
             try:
                 same = ProcessParser(PdfParser(), 60, limit).parse(path) == expected
