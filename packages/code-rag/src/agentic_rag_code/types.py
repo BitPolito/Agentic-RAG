@@ -1,0 +1,90 @@
+"""Data model of the source code of a repository."""
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class SymbolKind(StrEnum):
+    """What a symbol is."""
+
+    MODULE = "module"
+    CLASS = "class"
+    FUNCTION = "function"
+    METHOD = "method"
+
+
+@dataclass(frozen=True)
+class ParsedSymbol:
+    """A module, class, function or method, as its file defines it.
+
+    Attributes:
+        qualified_name: Unique in the file, such as "Client.send". ADR-0008 has the rules.
+        parent: Qualified name of the symbol that directly contains this one. None for the module.
+        signature: Source from `async`, `def` or `class` to the colon, without it. Empty for the
+            module.
+        docstring: Without the indentation, as `inspect.getdoc` returns it.
+        line_start: 1-based. The first decorator, if there is one.
+        line_end: 1-based and inclusive.
+        decorators: Source of each decorator, without the @.
+        bases: Source of each base class, without keywords such as `metaclass`.
+    """
+
+    kind: SymbolKind
+    qualified_name: str
+    parent: str | None
+    signature: str
+    docstring: str | None
+    line_start: int
+    line_end: int
+    decorators: tuple[str, ...] = ()
+    bases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ImportedName:
+    """One name brought in by an import statement.
+
+    Attributes:
+        scope: Qualified name of the symbol whose body has the statement.
+        module: As written, so a relative import keeps its dots: "..pkg.mod".
+        name: What `from module import name` takes, "*" for everything. None for `import module`.
+        alias: The name after `as`.
+    """
+
+    scope: str
+    module: str
+    name: str | None
+    alias: str | None
+    line: int
+
+
+@dataclass(frozen=True)
+class CallSite:
+    """One call. A call of something without a name, as `(a or b)()`, is not recorded.
+
+    Attributes:
+        scope: Qualified name of the symbol whose body has the call.
+        callee: Dotted name, without arguments: "client.get", "super().close", "handlers[].run".
+            It starts with a dot when the object has no name, as ".join" for `", ".join(names)`.
+        line: Where the name of the callee ends.
+    """
+
+    scope: str
+    callee: str
+    line: int
+
+
+@dataclass(frozen=True)
+class FileSymbols:
+    """What one source file defines, imports and calls.
+
+    Attributes:
+        symbols: The module first, then each symbol before the ones it contains.
+        has_errors: True when a part of the file could not be parsed. Symbols can be missing.
+    """
+
+    path: str
+    symbols: tuple[ParsedSymbol, ...]
+    imports: tuple[ImportedName, ...]
+    calls: tuple[CallSite, ...]
+    has_errors: bool
