@@ -17,3 +17,5 @@ Each ADR records one significant decision: its context, the decision itself, and
 | [0008](0008-code-graph-store.md) | Code graph model and CodeGraphStore port | Accepted |
 | [0009](0009-cache-port-versions.md) | Versions and kinds in the cache port | Accepted |
 | [0010](0010-code-chunks.md) | Line range and parent of a code chunk | Accepted |
+| [0011](0011-parsing-process.md) | Parsing in a separate process | Proposed |
+| [0012](0012-evidence-markers.md) | Evidence markers and the text of the passages | Proposed |
