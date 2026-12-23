@@ -69,7 +69,7 @@ class EvidencePack(BaseModel):
         chunks: Selected chunks, deduplicated and in rank order.
         total_candidates: Number of candidates before deduplication and reranking.
         ordering: `ordering[i]` is the index `chunks[i]` had before ranking.
-        deduped_passages: Passages in rank order, as in the source. For an LLM use `context_block()`,
+        deduped_passages: Passages in rank order, as in the source. An LLM gets `context_block()`,
             because a passage can contain a `[ref_N]` of its own.
         truncated: True when the token budget cut the pack short.
         sources: Unique document names, in rank order.
