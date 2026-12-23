@@ -1,0 +1,20 @@
+[
+  {
+    "passages": [],
+    "context_block": ""
+  },
+  {
+    "passages": [
+      "A UTXO is an unspent transaction output."
+    ],
+    "context_block": "[ref_1] A UTXO is an unspent transaction output."
+  },
+  {
+    "passages": [
+      "A UTXO is an unspent transaction output.",
+      "Miners search for a nonce.\n\nThe hash must be below the target.",
+      "Perché il Merkle root è nell'header?"
+    ],
+    "context_block": "[ref_1] A UTXO is an unspent transaction output.\n\n---\n\n[ref_2] Miners search for a nonce.\n\nThe hash must be below the target.\n\n---\n\n[ref_3] Perché il Merkle root è nell'header?"
+  }
+]
