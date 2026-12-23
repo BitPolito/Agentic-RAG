@@ -60,6 +60,7 @@ class ParsedSymbol:
         line_end: 1-based and inclusive.
         decorators: Source of each decorator, without the @.
         bases: Source of each base class, without keywords such as `metaclass`.
+        parameters: Names of the parameters in order, without stars.
     """
 
     kind: SymbolKind
@@ -71,6 +72,7 @@ class ParsedSymbol:
     line_end: int
     decorators: tuple[str, ...] = ()
     bases: tuple[str, ...] = ()
+    parameters: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -108,12 +110,27 @@ class CallSite:
 
 
 @dataclass(frozen=True)
+class Binding:
+    """A name given a value by something else than a definition, an import or a parameter.
+
+    Attributes:
+        scope: Qualified name of the symbol the name belongs to.
+        name: As in "x = 1" or "for x in y". Dotted for an attribute, as "self.run".
+    """
+
+    scope: str
+    name: str
+
+
+@dataclass(frozen=True)
 class FileSymbols:
     """What one source file defines, imports and calls.
 
     Attributes:
         symbols: The module first, then each symbol before the ones it contains.
         has_errors: True when a part of the file could not be parsed. Symbols can be missing.
+        bindings: Names that can hide a definition or an import. Variables of a comprehension
+            or a lambda count for the symbol around it, and so does every name in a `case`.
     """
 
     path: str
@@ -121,3 +138,4 @@ class FileSymbols:
     imports: tuple[ImportedName, ...]
     calls: tuple[CallSite, ...]
     has_errors: bool
+    bindings: tuple[Binding, ...] = ()
