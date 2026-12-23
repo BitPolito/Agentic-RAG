@@ -22,11 +22,18 @@ dependencies = [
     { name = "pydantic-settings" },
 ]
 
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=9.2.0" },
 ]
+provides-extras = ["testing"]
 
 [[package]]
 name = "agentic-rag-code"

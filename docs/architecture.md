@@ -16,6 +16,7 @@ This page is a one-page map of the repository. The full design is in [`docs/spec
 Each layer may import only the layers below it. import-linter enforces this in CI.
 
 ```
+agentic_rag.testing                        conformance suites for adapters (`testing` extra)
 agentic_rag.adapters                       backends behind optional extras (qvac, local, vector, lexical, sql, cache, memory)
 agentic_rag.ingest | retrieval | generation | agent | eval
 agentic_rag.evidence                       EvidencePack construction
