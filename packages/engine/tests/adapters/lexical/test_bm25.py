@@ -129,3 +129,14 @@ def test_a_synonym_does_not_lower_a_word_of_the_query() -> None:
 def test_a_synonym_key_that_can_never_match_is_rejected(word: str) -> None:
     with pytest.raises(ConfigError, match="one word"):
         BM25Index({word: ["pow"]})
+
+
+def test_texts_queries_and_synonyms_go_through_the_same_tokenizer() -> None:
+    def by_comma(text: str) -> list[str]:
+        return text.casefold().split(",")
+
+    index = BM25Index({"lost wallet": ["seed phrase,backup"]}, tokenizer=by_comma)
+    texts = ["Lost wallet,keys", "lost keys", "seed phrase", "Backup"]
+    index.replace(NS, DOC, [make_chunk(str(n), text) for n, text in enumerate(texts)])
+    assert found(index, "lost wallet") == ["0", "2", "3"]
+    assert found(index, "wallet") == []
