@@ -72,6 +72,8 @@ _Target: TypeAlias = _Ref | str
 class _Scope:
     symbol: ParsedSymbol
     children: dict[str, ParsedSymbol] = field(default_factory=dict)
+    # Definitions under `if TYPE_CHECKING:`, used only when nothing else can have the name.
+    declared: dict[str, ParsedSymbol] = field(default_factory=dict)
     imports: dict[str, list[ImportedName]] = field(default_factory=lambda: defaultdict(list))
     stars: list[ImportedName] = field(default_factory=list)
     bound: set[str] = field(default_factory=set)
@@ -209,9 +211,14 @@ class _Resolver:
             if imports:
                 targets = {self._import(ref.path, item) for item in imports}
                 return True, targets.pop() if len(targets) == 1 else None
-            return self._star(ref, name)
+            found, target = self._star(ref, name)
         finally:
             self._active.remove((ref, name))
+        # What runs can come from a base class, or from an `import *` that is not known.
+        is_class = scope.symbol.kind is SymbolKind.CLASS
+        if not found and name in scope.declared and not is_class and not scope.stars:
+            return True, _Ref(ref.path, scope.declared[name].qualified_name)
+        return found, target
 
     def _star(self, ref: _Ref, name: str) -> tuple[bool, _Target | None]:
         targets = set()
@@ -254,17 +261,21 @@ class _Resolver:
         return _join(target, name)
 
     def _attribute(self, classes: list[_Ref], name: str) -> _Target | None:
+        method: ParsedSymbol | None = None
+        target: _Target | None = None
         for class_ in classes:
             if class_ not in self._scopes:  # from another package: it can have the name
                 return None
-            found, target = self._local(class_, name)
+            scope = self._scopes[class_]
+            found, runs = self._local(class_, name)
             if found:
-                method = self._scopes[class_].children.get(name)
-                decorators = method.decorators if method else ()
-                # Calling a property calls what it returns.
-                kinds = [decorator.split(".")[-1] for decorator in decorators]
-                return None if any(map(_PROPERTY.fullmatch, kinds)) else target
-        return None
+                method, target = scope.children.get(name), runs
+                break
+            if method is None and (method := scope.declared.get(name)):
+                target = _Ref(class_.path, method.qualified_name)
+        # Calling a property calls what it returns.
+        kinds = [decorator.split(".")[-1] for decorator in method.decorators] if method else []
+        return None if any(map(_PROPERTY.fullmatch, kinds)) else target
 
     def _inherited(self, method: _Ref, name: str) -> _Target | None:
         parent = self._scopes[method].symbol.parent or _MODULE
@@ -352,9 +363,10 @@ class _Resolver:
 def _scopes(file: FileSymbols) -> dict[str, _Scope]:
     scopes = {symbol.qualified_name: _Scope(symbol) for symbol in file.symbols}
     for symbol in file.symbols:
-        short = symbol.qualified_name.split(".")[-1]
+        short = symbol.qualified_name.split(".")[-1].split("#")[0]
         if symbol.parent is not None:
-            scopes[symbol.parent].children[short] = symbol
+            scope = scopes[symbol.parent]
+            (scope.declared if symbol.type_only else scope.children)[short] = symbol
     for item in file.imports:
         if item.name == "*":
             scopes[item.scope].stars.append(item)

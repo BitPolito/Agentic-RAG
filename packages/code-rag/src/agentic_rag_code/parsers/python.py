@@ -131,8 +131,22 @@ def _define(
                 _text(base) for base in bases if base.type not in ("keyword_argument", "comment")
             ),
             parameters=tuple(_targets(parameters)) if parameters else (),
+            type_only=_is_type_only(node),
         )
         yield symbol, body
+
+
+def _is_type_only(definition: Node) -> bool:
+    """Tell if a definition is under `if TYPE_CHECKING:` in its own scope."""
+    node = definition
+    while (parent := node.parent) and parent.type not in _DEFINITIONS:
+        condition = parent.child_by_field_name("condition")
+        if condition and parent.child_by_field_name("consequence") == node:
+            name = condition.child_by_field_name("attribute") or condition
+            if _text(name) == "TYPE_CHECKING":
+                return True
+        node = parent
+    return False
 
 
 def _bindings(node: Node, scope: ParsedSymbol) -> Iterator[Binding]:
