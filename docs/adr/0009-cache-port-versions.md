@@ -66,4 +66,4 @@ It is rejected because every application would have to compute that value for ea
 - Nothing in the engine calls the cache yet, so no caller breaks. `DictCache` and `CacheConformance` change with the port, and the suite gains a test for each gap above.
 - `kind` is free text. It can include the model or the prompt version, so that changing either stops the reuse of older answers.
 - The port cannot judge an answer. The caller must not store failed generations, or answers that depend on the conversation.
-- #95 can start once this ADR is accepted. It has to measure the similarity threshold: 0.92 was never validated on real questions.
+- The adapter on Redis (#95) finds only the identical question. Three embedders were measured on 20 pairs of questions with the same answer and 20 similar pairs with different answers. No similarity threshold separated them: with the model of Academy at 0.92, 2 of the 20 equivalent questions were found and 3 of the 20 others got the wrong answer. "Why can a transaction be reversed?" and "Why can't a transaction be reversed?" have a similarity of 0.96.
