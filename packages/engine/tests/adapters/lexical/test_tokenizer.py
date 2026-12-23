@@ -27,6 +27,16 @@ from agentic_rag.adapters.lexical.tokenizer import tokenize
         ("4.5 21,000,000", ["4.5", "21,000,000"]),
         ("python-3.11", ["python-3.11", "python", "3.11"]),
         ("dell\u2019UTXO it's", ["dell", "utxo", "it", "s"]),
+        # Chinese and Japanese have no spaces, so a run gives itself and its overlapping pairs.
+        ("私钥", ["私钥"]),
+        ("钥", ["钥"]),
+        ("比特币", ["比特币", "比特", "特币"]),
+        ("人々", ["人々"]),
+        ("私钥。签名・交易", ["私钥", "签名", "交易"]),
+        ("用OP_RETURN输出", ["用", "op_return", "op", "return", "输出"]),
+        ("2009年 BTCの鍵", ["2009", "年", "btc", "の鍵"]),
+        # Korean has spaces.
+        ("\ube44\ud2b8\ucf54\uc778 \uc9c0\uac11", ["\ube44\ud2b8\ucf54\uc778", "\uc9c0\uac11"]),
     ],
 )
 def test_tokens(text: str, tokens: list[str]) -> None:
@@ -60,6 +70,7 @@ def test_punctuation_next_to_a_word_changes_nothing(name: str, written: str) -> 
         ("velocita\u0300", "velocit\u00e0"),  # PDFs may split letter and accent
         ("\ufb01eld", "field"),  # or join two letters
         ("\uff2f\uff30\uff3f\uff32\uff25\uff34\uff35\uff32\uff2e", "OP_RETURN"),  # full-width
+        ("\uff8b\uff9e\uff6f\uff84", "ビット"),  # half-width
         ("STRASSE", "stra\u00dfe"),
         ("\u041a\u041b\u042e\u0427", "\u043a\u043b\u044e\u0447"),
     ],
