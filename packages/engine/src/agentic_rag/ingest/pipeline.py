@@ -48,7 +48,9 @@ class IngestPipeline:
 
     Attributes:
         cleaner: Such as `clean_document`, with its rules bound by `functools.partial`.
-        chunker: Such as `chunk_document`, with its config bound by `functools.partial`.
+        chunker: Such as `chunk_document`, with its config bound by `functools.partial`. The text
+            of a chunk must be a part of the text of its parent: `HybridRetriever` takes any other
+            parent for one of another version, and does not show it.
         token_counter: Passed to the chunker. It must count like the embedder.
         on_event: Called in the thread that ingests. An exception it raises stops the
             ingestion like any other error.
@@ -73,7 +75,7 @@ class IngestPipeline:
 
         The caller runs one ingestion of a document at a time, and does not delete the document
         meanwhile. The stores are written one after the other, without a lock, so two versions
-        written together can mix: a chunk of one is then shown with the text of the other.
+        written together can mix: a chunk of one then has a parent of the other.
         Different documents can be ingested at the same time.
 
         Every error is raised. Until the `indexing` event the stores are untouched. After it

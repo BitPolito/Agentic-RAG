@@ -160,7 +160,9 @@ def test_chunks_are_exact_and_unique_at_any_size(source: str, max_tokens: int) -
     result = chunk(source, max_tokens)
     assert_exact(source, result)
     assert len({c.id for c in result.chunks}) == len(result.chunks)
-    assert {c.parent_id for c in result.chunks} <= {parent.id for parent in result.parents}
+    # HybridRetriever takes a parent without the chunk for one of another version.
+    parents = {parent.id: parent.text for parent in result.parents}
+    assert all(c.text in parents[c.parent_id] for c in result.chunks)
     assert all(c.token_count <= max_tokens for c in result.chunks)
 
 
