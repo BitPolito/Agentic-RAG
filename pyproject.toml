@@ -43,7 +43,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["packages"]
-addopts = "--cov=agentic_rag --cov=agentic_rag_code --cov-report=term-missing --cov-fail-under=80"
+addopts = "--cov=agentic_rag --cov=agentic_rag_code --cov-report=term-missing"
 
 [tool.importlinter]
 root_packages = ["agentic_rag", "agentic_rag_code"]

@@ -34,7 +34,7 @@ uv run pytest
 | ruff | Lint and formatting, Python 3.11, line length 100, Google-style docstrings. Docstrings are not required in tests. |
 | mypy | Strict typing on `packages/`. |
 | import-linter | The architecture rules from ADR-0001: types and ports never import adapters; the engine never imports `agentic_rag_code`; engine modules respect the layer order. |
-| pytest | Tests with coverage. The build fails below 80%. |
+| pytest | Tests with coverage. CI adds `--cov-fail-under=80`, so the build fails below 80%. Local runs do not check the threshold, so you can run part of the tests, for example `uv run pytest packages/engine/tests/types`. |
 
 CI runs every check on each pull request. The `quality-gate` job aggregates them, and it is the only required status check.
 
