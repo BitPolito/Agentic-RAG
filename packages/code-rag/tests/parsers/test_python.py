@@ -229,3 +229,9 @@ def test_a_character_without_a_utf8_form_is_accepted() -> None:
 def test_deeply_nested_expressions_do_not_overflow_the_stack() -> None:
     source = "x = " + "f(" * 3000 + ")" * 3000 + "\ny = a" + ".b()" * 300 + "\n"
     assert len(extract("a.py", source).calls) == 3300
+
+
+def test_definitions_under_type_checking_are_marked_but_not_what_is_inside_them() -> None:
+    source = "if TYPE_CHECKING:\n    class A:\n        def f(): ...\ndef g(): ..."
+    marked = {symbol.qualified_name: symbol.type_only for symbol in extract("a.py", source).symbols}
+    assert marked == {"<module>": False, "A": True, "A.f": False, "g": False}

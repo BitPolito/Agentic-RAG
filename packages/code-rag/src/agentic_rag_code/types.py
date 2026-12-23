@@ -66,6 +66,7 @@ class ParsedSymbol:
         decorators: Source of each decorator, without the @.
         bases: Source of each base class, without keywords such as `metaclass`.
         parameters: Names of the parameters in order, without stars.
+        type_only: True under `if TYPE_CHECKING:`, where it exists only for the type checker.
     """
 
     kind: SymbolKind
@@ -78,6 +79,7 @@ class ParsedSymbol:
     decorators: tuple[str, ...] = ()
     bases: tuple[str, ...] = ()
     parameters: tuple[str, ...] = ()
+    type_only: bool = False
 
 
 @dataclass(frozen=True)
