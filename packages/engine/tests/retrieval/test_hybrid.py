@@ -235,7 +235,7 @@ def test_a_parent_from_another_version_is_not_shown(retriever: HybridRetriever) 
     retriever.parent_store.replace(NS, "seed", [other])
     result = retriever.retrieve(NS, QUESTION)
     assert result.pack.deduped_passages == [TEXTS["seed"], f"Before. {TEXTS['keys']} After."]
-    assert result.warnings == ["chunks and parents are from different versions, ingest again: seed"]
+    assert result.warnings == ["the text around chunks is from another version of: seed"]
 
 
 def test_every_optional_step_can_fail_at_once(

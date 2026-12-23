@@ -152,9 +152,7 @@ class HybridRetriever:
         }
         if other:
             documents = ", ".join(dict.fromkeys(other.values()))
-            warnings.append(
-                f"chunks and parents are from different versions, ingest again: {documents}"
-            )
+            warnings.append(f"the text around chunks is from another version of: {documents}")
         return {id_: parent for id_, parent in parents.items() if id_ not in other}
 
 
