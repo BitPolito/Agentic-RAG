@@ -29,7 +29,8 @@ Run one part, which downloads its dataset and its model, or print the tables of 
     uv run research/benchmark/code_embeddings.py --table part.json ...
 
 The embedder and the BM25 index are those of the engine, the tokenizer of BM25 is `tokenize_code`.
-The dense search is exact. A model reads at most the first 512 tokens of a passage, BM25 reads all.
+The dense search is exact, and every model runs in 32 bits. A model reads at most the first 512
+tokens of a passage, BM25 reads all.
 
 Datasets:
 
@@ -47,10 +48,12 @@ Datasets:
 import argparse
 import json
 import resource
+import shutil
 import time
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.request import urlopen
 from zlib import crc32
@@ -178,6 +181,20 @@ def cut(text: str, embedder: SentenceTransformerEmbedder) -> str:
     return text
 
 
+def prepare(folder: str, copy: str) -> None:
+    """Copy a model, set to load on any CPU in 32 bits and without code from its repository."""
+    shutil.copytree(folder, copy, dirs_exist_ok=True)
+    # Some models are published in 16 bits, which many CPUs compute several times more slowly.
+    path = Path(copy, "config.json")
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"torch_dtype": "float32"}))
+    # CodeRankEmbed passes an argument that its own code accepts, and the class of the same model
+    # in transformers refuses.
+    path = Path(copy, "sentence_bert_config.json")
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    if settings.get("model_args", {}).pop("safe_serialization", None) is not None:
+        path.write_text(json.dumps(settings))
+
+
 def run(dataset: str, model: str) -> dict[str, Any]:
     """Measure one model, or BM25, on every question of a dataset."""
     passages, answers = load(dataset)
@@ -211,12 +228,12 @@ def run(dataset: str, model: str) -> dict[str, Any]:
         ]
     else:
         repository, revision, query_prefix, _, _ = MODELS[model]
-        embedder = SentenceTransformerEmbedder(
-            snapshot_download(
-                repository, revision=revision, ignore_patterns=["onnx/*", "openvino/*"]
-            ),
-            query_prefix=query_prefix,
+        folder = snapshot_download(
+            repository, revision=revision, ignore_patterns=["onnx/*", "openvino/*"]
         )
+        with TemporaryDirectory() as copy:
+            prepare(folder, copy)
+            embedder = SentenceTransformerEmbedder(copy, query_prefix=query_prefix)
         texts = [cut(text, embedder) for text in passages]
         part["dimension"] = embedder.dimension
         part["max_tokens"] = embedder.max_tokens
@@ -322,6 +339,7 @@ def table(paths: Sequence[Path]) -> None:
             f"| {query} | {part['memory']:.1f} | {shortened} | {part['cpu']} |"
         )
     print("\nThe memory is that of the whole process, with the libraries and the dataset.")
+    print("The parts run on different processors, so small differences in speed mean nothing.")
 
 
 if __name__ == "__main__":
