@@ -13,6 +13,39 @@ class SymbolKind(StrEnum):
     METHOD = "method"
 
 
+class EdgeType(StrEnum):
+    """How one symbol depends on another."""
+
+    DEFINES = "defines"
+    CALLS = "calls"
+    IMPORTS = "imports"
+    INHERITS = "inherits"
+    REFERENCES = "references"
+
+
+@dataclass(frozen=True)
+class Symbol:
+    """A node of the graph. Lines are 1-based and inclusive."""
+
+    id: str
+    kind: SymbolKind
+    path: str
+    qualified_name: str
+    line_start: int
+    line_end: int
+
+
+@dataclass(frozen=True)
+class Edge:
+    """A dependency. The target is a symbol id, or the name as written if it is unresolved."""
+
+    source: str
+    type: EdgeType
+    target: str
+    line: int
+    unresolved: bool = False
+
+
 @dataclass(frozen=True)
 class ParsedSymbol:
     """A module, class, function or method, as its file defines it.
