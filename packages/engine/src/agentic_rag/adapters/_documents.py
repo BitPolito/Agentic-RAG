@@ -42,9 +42,7 @@ class DocumentStore(Generic[T]):
         chunks: Sequence[Chunk] | Sequence[ParentChunk],
         records: list[T],
     ) -> None:
-        for chunk in chunks:
-            if (chunk.namespace, chunk.doc_id) != (namespace, doc_id):
-                raise ValueError(f"{chunk.id!r} does not belong to {doc_id!r} in {namespace!r}")
+        check_owner(namespace, doc_id, chunks)
         with self._lock:
             self._namespaces.setdefault(namespace, {})[doc_id] = records
 
@@ -54,6 +52,15 @@ class DocumentStore(Generic[T]):
                 raise IndexNotFound(f"namespace {namespace!r} does not exist", backend=self.backend)
             documents = self._namespaces[namespace].values()
             return [record for records in documents for record in records]
+
+
+def check_owner(
+    namespace: Namespace, doc_id: str, chunks: Sequence[Chunk] | Sequence[ParentChunk]
+) -> None:
+    """Raise ValueError if a chunk belongs to another namespace or document."""
+    for chunk in chunks:
+        if (chunk.namespace, chunk.doc_id) != (namespace, doc_id):
+            raise ValueError(f"{chunk.id!r} does not belong to {doc_id!r} in {namespace!r}")
 
 
 def top_hits(
