@@ -13,4 +13,5 @@ Each ADR records one significant decision: its context, the decision itself, and
 | [0003](0003-qvac-as-optional-adapter.md) | QVAC as an optional adapter, not the engine runtime | Proposed |
 | [0004](0004-copy-then-migrate-from-academy.md) | Copy from Academy now, migrate Academy later | Proposed |
 | [0005](0005-port-signatures.md) | Port signatures | Accepted |
+| [0007](0007-task-graph-model.md) | Task graph model | Proposed |
 | [0009](0009-cache-port-versions.md) | Versions and kinds in the cache port | Accepted |
