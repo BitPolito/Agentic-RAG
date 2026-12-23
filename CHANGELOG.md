@@ -12,6 +12,7 @@ Nothing is released yet. This is what works on `main` today.
 
 - Ingestion of PDF, DOCX and PPTX files: parsing with limits on size and pages, cleaning, parent and child chunks, and a section tree (`IngestPipeline`, extras `pdf` and `office`).
 - Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable.
+- The keyword search finds Chinese and Japanese words inside a sentence.
 - Optional steps around the search: `Hyde` and `Rewrite` change the question, and `Compressor` shortens the evidence.
 - `EvidencePack` version 1: passages within a token budget, each with an anchor to its source.
 - Answers with citations that are checked against the evidence, tasks described as data (`Task`, `run_task`), prompts with a version (`PromptRegistry`), and a queue for a model that answers one request at a time (`QueuedLLM`).
@@ -34,14 +35,13 @@ Nothing is released yet. This is what works on `main` today.
 
 **`agentic-rag-code`**
 
-- `arag-code index` and `arag-code query`, to index a Python repository and search it by words (extra `cli`).
+- `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
 - A graph of symbols, imports and calls for Python (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
 
 ### Known limits
 
 - `SqliteVectorStore` keeps every namespace it searched in the memory of the process, about 4 KB for each vector of 1,024 dimensions. Its file must be on a local disk.
-- `agentic-rag-code` reads only Python.
 - There is no tool yet to measure retrieval on a golden set.
 
 [Unreleased]: https://github.com/BitPolito/Agentic-RAG/commits/main

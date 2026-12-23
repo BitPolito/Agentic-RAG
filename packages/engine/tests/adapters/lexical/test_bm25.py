@@ -44,6 +44,8 @@ FILLER = ("Blocks hold a header.", "Miners look for a nonce.", "Peers relay mess
         ("La difficolt\u00e0, spiegata", "Cos'\u00e8 la difficolt\u00e0?"),
         ("Il valore dell\u2019UTXO", "utxo"),
         ("Keys\u2014unlike addresses\u2014stay secret", "keys?"),
+        ("比特币使用私钥签名交易", "私钥"),
+        ("ビットコインは秘密鍵で署名する", "秘密鍵"),
     ],
 )
 def test_search_ignores_punctuation_around_a_term(text: str, query: str) -> None:
@@ -140,3 +142,9 @@ def test_texts_queries_and_synonyms_go_through_the_same_tokenizer() -> None:
     index.replace(NS, DOC, [make_chunk(str(n), text) for n, text in enumerate(texts)])
     assert found(index, "lost wallet") == ["0", "2", "3"]
     assert found(index, "wallet") == []
+
+
+@pytest.mark.parametrize("name", ["比特币", "P2P取引", "Web3钱包", "宮﨑"])
+def test_a_name_in_chinese_or_japanese_can_be_a_synonym_key(name: str) -> None:
+    index = index_of("Bitcoin has a limited supply", *FILLER, synonyms={name: ["bitcoin"]})
+    assert found(index, f"{name}?") == ["0"]

@@ -1,6 +1,6 @@
 # 0011. Parsing in a separate process
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
@@ -19,7 +19,7 @@ The parsers run in the process of the application, and read files that other peo
 
 **D. The same wrapper over a pool of processes.** It saves the start of a process for each file. The pool of the standard library cannot stop one running task, and a worker that ends early breaks the whole pool, so the engine would need its own pool.
 
-## Recommendation
+## Decision
 
 Option C, as a choice of the application. `Parser` does not change, and an application adds the wrapper where it builds its `ParserRegistry`.
 
