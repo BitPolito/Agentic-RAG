@@ -47,6 +47,11 @@ class Edge:
     unresolved: bool = False
 
 
+def symbol_id(repo: str, path: str, qualified_name: str) -> str:
+    """Return the id of a symbol in every store (ADR-0008). Ids are never taken apart."""
+    return f"{repo}:{path}::{qualified_name}"
+
+
 @dataclass(frozen=True)
 class ParsedSymbol:
     """A module, class, function, method or type, as its file defines it.

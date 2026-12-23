@@ -23,6 +23,7 @@ from agentic_rag_code.types import (
     ParsedSymbol,
     Symbol,
     SymbolKind,
+    symbol_id,
 )
 
 FileGraph: TypeAlias = tuple[list[Symbol], list[Edge]]
@@ -80,13 +81,14 @@ class _Scope:
 
 def _build_file(repo: str, file: FileSymbols, resolver: "_Resolver") -> FileGraph:
     def edge(scope: str, type_: EdgeType, target: _Ref | None, written: str, line: int) -> Edge:
-        name = f"{repo}:{target.path}::{target.name}" if target else written
-        return Edge(f"{repo}:{file.path}::{scope}", type_, name, line, unresolved=target is None)
+        name = symbol_id(repo, target.path, target.name) if target else written
+        source = symbol_id(repo, file.path, scope)
+        return Edge(source, type_, name, line, unresolved=target is None)
 
     symbols: list[Symbol] = []
     edges: list[Edge] = []
     for s in file.symbols:
-        id_ = f"{repo}:{file.path}::{s.qualified_name}"
+        id_ = symbol_id(repo, file.path, s.qualified_name)
         symbols.append(Symbol(id_, s.kind, file.path, s.qualified_name, s.line_start, s.line_end))
         if s.parent is None:
             continue
