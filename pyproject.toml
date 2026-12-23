@@ -42,7 +42,7 @@ files = ["packages"]
 python_version = "3.11"
 
 [[tool.mypy.overrides]]
-module = ["pymupdf.*", "pymupdf4llm.*", "flashrank.*", "sentence_transformers.*", "torch.*", "llama_cpp.*", "jsonschema.*"]
+module = ["pymupdf.*", "pymupdf4llm.*", "flashrank.*", "sentence_transformers.*", "tokenizers.*", "torch.*", "llama_cpp.*", "jsonschema.*"]
 follow_imports = "skip"
 ignore_missing_imports = true
 
