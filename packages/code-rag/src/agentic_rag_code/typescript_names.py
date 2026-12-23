@@ -14,6 +14,7 @@ from agentic_rag_code.typescript_modules import ModuleFinder
 _Target: TypeAlias = Ref | str
 
 _NAMESPACE = re.compile(r"(namespace|module)\s+[^\s=]")
+_MODIFIERS = re.compile(r"([a-z]+\s+)*")
 
 
 @dataclass
@@ -22,6 +23,8 @@ class _Scope:
     children: dict[str, ParsedSymbol] = field(default_factory=dict)
     imports: dict[str, list[ImportedName]] = field(default_factory=lambda: defaultdict(list))
     bound: set[str] = field(default_factory=set)
+    # Of a class: static ones apart, and None for a getter or setter, whose value is unknown.
+    members: dict[tuple[bool, str], ParsedSymbol | None] = field(default_factory=dict)
 
 
 class TypeScriptResolver:
@@ -39,6 +42,8 @@ class TypeScriptResolver:
     def symbol(self, path: str, scope: str, name: str, line: int) -> Ref | None:
         """Return the function, method or class that a dotted name means in a scope."""
         first, *rest = name.split(".")
+        if first in ("this", "super"):
+            return self._inherited(Ref(path, scope), first, rest)
         target = self._name(Ref(path, scope), first)
         for part in rest:
             target = self._member(target, part) if target is not None else None
@@ -65,6 +70,45 @@ class TypeScriptResolver:
             return None
         target = self._export(module, item.name) if item.name else None
         return target if isinstance(target, Ref) else Ref(target or module, MODULE)
+
+    def _inherited(self, ref: Ref, first: str, rest: list[str]) -> Ref | None:
+        """Return what `this.name`, `super.name` or `super` means in a scope."""
+        scope = self._scopes[ref]
+        while scope.symbol.kind is SymbolKind.FUNCTION and scope.symbol.parent:
+            # Only an arrow function keeps the `this` of the scope around it.
+            if "this" in scope.bound or re.search(r"\bfunction\b", scope.symbol.signature):
+                return None
+            ref = Ref(ref.path, scope.symbol.parent)
+            scope = self._scopes[ref]
+        if scope.symbol.kind is not SymbolKind.METHOD or "this" in scope.bound:
+            return None
+        class_: Ref | None = Ref(ref.path, scope.symbol.parent or MODULE)
+        if class_ and first == "super":
+            class_ = self._superclass(class_)
+        if not rest and first == "super":
+            return class_
+        if class_ is None or len(rest) != 1:
+            return None
+        return self._class_member(class_, rest[0], static=_modifiers(scope.symbol)[0])
+
+    def _class_member(self, class_: Ref | None, name: str, *, static: bool) -> Ref | None:
+        """Return the method, or the class in a static field, that a class has or inherits."""
+        for _ in range(MAX_CHAIN):  # classes can extend each other
+            if class_ is None or name in self._scopes[class_].bound:
+                return None
+            members = self._scopes[class_].members
+            if (static, name) in members:
+                found = members[static, name]
+                return Ref(class_.path, found.qualified_name) if found else None
+            class_ = self._superclass(class_)
+        return None
+
+    def _superclass(self, class_: Ref) -> Ref | None:
+        symbol = self._scopes[class_].symbol
+        # `bases` has the interfaces too, after the class.
+        if not symbol.bases or not re.search(r"\bextends\b", symbol.signature):
+            return None
+        return self.base(class_, symbol.bases[0])
 
     def _is_type(self, target: Ref) -> bool:
         return self._scopes[target].symbol.kind is SymbolKind.TYPE
@@ -138,9 +182,11 @@ class TypeScriptResolver:
         """Return what `target.name` means."""
         if isinstance(target, str):
             return self._export(target, name)
-        scope = self._scopes[target]
-        if not _NAMESPACE.match(scope.symbol.signature):
+        symbol = self._scopes[target].symbol
+        if symbol.kind is not SymbolKind.CLASS:
             return None
+        if not _NAMESPACE.match(symbol.signature):
+            return self._class_member(target, name, static=True)
         return self._local(target, name, types=True)[1]
 
 
@@ -151,9 +197,26 @@ def _scopes(file: FileSymbols) -> dict[str, _Scope]:
             prefix = "" if symbol.parent == MODULE else f"{symbol.parent}."
             short = symbol.qualified_name.removeprefix(prefix).removeprefix("<locals>.")
             scopes[symbol.parent].children[short] = symbol
+            static, has_value = _modifiers(symbol)
+            # Without the number of a repeated name. The last one has the body.
+            short = re.sub(r"(?<=.)#\d+$", "", short)
+            scopes[symbol.parent].members[static, short] = None if has_value else symbol
     for item in file.imports:
         if (name := item.alias or item.name) and not item.exported:
             scopes[item.scope].imports[name].append(item)
     for binding in file.bindings:
-        scopes[binding.scope].bound.add(binding.name)
+        scope = scopes[binding.scope]
+        scope.bound.add(binding.name)
+        if binding.name.startswith("this."):  # the name belongs to the class
+            while scope.symbol.kind is not SymbolKind.CLASS and scope.symbol.parent:
+                scope = scopes[scope.symbol.parent]
+            if scope.symbol.kind is SymbolKind.CLASS:
+                scope.bound.add(binding.name.removeprefix("this."))
     return scopes
+
+
+def _modifiers(member: ParsedSymbol) -> tuple[bool, bool]:
+    """Tell if a member is static, and if it is a getter or a setter."""
+    match = _MODIFIERS.match(member.signature)
+    words = match[0].split() if match else []
+    return "static" in words, "get" in words or "set" in words

@@ -376,7 +376,8 @@ def test_forms_of_export(source: str, expected: str) -> None:
         ("for (const a of b) {} for (c in d) {}", ["a", "c"]),
         ("try {} catch (error) {}", ["error"]),
         ("x((a, { b }) => 1); y(c => 1)", ["a", "b", "c"]),
-        ("x(function named(a) {}); y({ m(b) {} })", ["named", "a", "b"]),
+        # Both give `this` another meaning, and an arrow function does not.
+        ("x(function named(a) {}); y({ m(b) {} })", ["this", "named", "a", "this", "b"]),
         ("import a = N.b", ["a"]),
         # These are symbols, imports or nothing.
         ("const a = () => 1; function b() {} class C {}", []),
