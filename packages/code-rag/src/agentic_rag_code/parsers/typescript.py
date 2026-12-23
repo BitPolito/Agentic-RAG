@@ -277,6 +277,8 @@ def _parameters(function: Node) -> Iterator[str]:
 def _bound(node: Node) -> Iterator[str]:
     """Return the names that a node other than a definition gives a value to."""
     if node.type in (*_FUNCTION_VALUES, "class", "method_definition"):
+        if node.type != "arrow_function":
+            yield "this"
         if node.type != "method_definition" and node.child_by_field_name("name"):
             yield _name(node)
         yield from _parameters(node)

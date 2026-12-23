@@ -267,3 +267,103 @@ def test_decorators_are_references() -> None:
     source = "import { f } from './b'; class D { @f @f() m() {} }"
     files = {"src/b.ts": LIB, "src/a.ts": source}
     assert targets(files, "src/a.ts", EdgeType.REFERENCES) == ["src/b.ts::f"]
+
+
+BASE = """
+export class Base {
+    f() {} static f() {} #p() {} get value() {} static create = () => 1; arrow = () => 1;
+}
+export interface Shape { f(): void }
+export interface Both extends Base {}
+export const Both = x;
+"""
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("class C { f() {} g() { this.f() } }", "src/a.ts::C.f"),
+        ("class C { #f() {} g() { this.#f() } }", "src/a.ts::C.#f"),
+        ("class C { #f(a); #f(a) {} g() { this.#f() } }", "src/a.ts::C.#f"),
+        ("class C { f(a); f(a) {} g() { this.f() } }", "src/a.ts::C.f"),
+        ("class C { f = () => 1; g = () => this.f() }", "src/a.ts::C.f"),
+        ("class C { f() {} g() { x(() => this.f()) } }", "src/a.ts::C.f"),
+        ("class C { f() {} g() { const h = async () => this.f() } }", "src/a.ts::C.f"),
+        ("const C = class { f() {} g() { this.f() } }", "src/a.ts::C.f"),
+        # Other functions and classes have a `this` of their own.
+        ("class C { f() {} g() { function h() { this.f() } } }", "?this.f"),
+        ("class C { f() {} g() { const h = function () { this.f() } } }", "?this.f"),
+        ("class C { f() {} g() { x(function () { this.f() }) } }", "?this.f"),
+        ("class C { f() {} g() { x({ h() { this.f() } }) } }", "?this.f"),
+        ("class C { f() {} g() { x(class { h() { this.f() } }) } }", "?this.f"),
+        ("class C { f() {} g() { x(function () { const h = () => this.f() }) } }", "?this.f"),
+        ("class C { f() {} g() { const h = () => x(function () { this.f() }) } }", "?this.f"),
+        ("class C { f() {} g() { class D { h() { this.f() } } } }", "?this.f"),
+        ("class C { static f() {} static D = class { x = this.f() } }", "?this.f"),
+        ("function f() {} this.f()", "?this.f"),
+        ("function f() {} const g = () => this.f()", "?this.f"),
+        # The value of a field, a getter or a new assignment is unknown.
+        ("class C { f: any; g() { this.f() } }", "?this.f"),
+        ("class C { get f() {} g() { this.f() } }", "?this.f"),
+        ("class C { public set f(a) {} g() { this.f() } }", "?this.f"),
+        ("class C { f() {} g() { this.f = x; this.f() } }", "?this.f"),
+        ("class C { f() {} g() { x(() => { this.f = x }) } h() { this.f() } }", "?this.f"),
+        ("class C { f() {} g() { this.f.call() } }", "?this.f.call"),
+        ("class C { f() {} g() { this.x.f() } }", "?this.x.f"),
+        ("class C { f() {} g() { this() } }", "?this"),
+        # Static members are apart.
+        ("class C { static f() {} g() { this.f() } }", "?this.f"),
+        ("class C { f() {} static g() { this.f() } }", "?this.f"),
+        ("class C { f() {} static f() {} static g() { this.f() } }", "src/a.ts::C.f"),
+        ("class C { static f() {} f() {} static g() { this.f() } }", "src/a.ts::C.f#1"),
+        ("class C { f = () => 1; static f = () => 2; g() { this.f() } }", "src/a.ts::C.f#1"),
+        ("class C { static f() {} } C.f()", "src/a.ts::C.f"),
+        ("class C { public static async f() {} } C.f()", "src/a.ts::C.f"),
+        ("class C { static D = class {} } new C.D()", "src/a.ts::C.D"),
+        ("class C { f() {} } C.f()", "?C.f"),
+        ("class C { static f() {} } C.f.call()", "?C.f.call"),
+        ("class C { static f() {} } const c = new C(); c.f()", "?c.f"),
+        ("class C { static f() {} } function g(C) { C.f() }", "?C.f"),
+        ("enum E { f } E.f()", "?E.f"),
+        ("interface T { f(): void } T.f()", "?T.f"),
+        # `this.x` outside a class says nothing about the name x.
+        ("function f() {} function G() { this.f = 1 } f()", "src/a.ts::f"),
+    ],
+)
+def test_members_of_a_class(source: str, expected: str) -> None:
+    assert call(source) == expected
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("extends Base { g() { this.f() } }", "src/base.ts::Base.f#1"),
+        ("extends Base { g() { super.f() } }", "src/base.ts::Base.f#1"),
+        ("extends Base { f() {} g() { this.f() } }", "src/a.ts::C.f"),
+        ("extends Base { f() { super.f() } }", "src/base.ts::Base.f#1"),
+        ("extends Base { static g() { super.f() } }", "src/base.ts::Base.f"),
+        ("extends Base { static g() {} } C.create()", "src/base.ts::Base.create"),
+        ("extends Base { constructor() { super() } }", "src/base.ts::Base"),
+        ("extends Base implements Shape { g() { this.arrow() } }", "src/base.ts::Base.arrow"),
+        ("extends Base { g() { x({ h() { super.f() } }) } }", "?super.f"),
+        ("extends Base { f: any; g() { this.f() } }", "?this.f"),
+        ("extends Base { g() { this.value() } }", "?this.value"),
+        ("extends Base { g() { this.absent() } }", "?this.absent"),
+        ("extends Absent { g() { this.f() } }", "?this.f"),
+        ("extends Absent { g() { super.f() } }", "?super.f"),
+        ("extends mixin(Base) { g() { this.f() } }", "?this.f"),
+        ("extends C { g() { this.f() } }", "?this.f"),
+        ("implements Base { g() { this.f() } }", "?this.f"),
+        ("implements Shape { g() { super() } }", "?super"),
+        ("{ g() { super.f() } }", "?super.f"),
+        ("{} Both.create()", "?Both.create"),
+    ],
+)
+def test_inherited_members(body: str, expected: str) -> None:
+    source = f"import {{ Base, Shape, Both }} from './base'; class C {body}"
+    assert call(source, base=BASE) == expected
+
+
+def test_classes_that_extend_each_other_end() -> None:
+    a = "import { D } from './d'; export class C extends D { g() { this.f() } }"
+    assert call(a, d="import { C } from './a'; export class D extends C {}") == "?this.f"

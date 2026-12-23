@@ -134,7 +134,8 @@ class Binding:
 
     Attributes:
         scope: Qualified name of the symbol the name belongs to.
-        name: As in "x = 1" or "for x in y". Dotted for an attribute, as "self.run".
+        name: As in "x = 1" or "for x in y". Dotted for an attribute, as "self.run". In
+            TypeScript "this" when a function or class without a name gives it another meaning.
     """
 
     scope: str
