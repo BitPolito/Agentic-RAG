@@ -46,6 +46,8 @@ query -> QueryTransform* -> {VectorStore.search, LexicalIndex.search} -> Fusion
       -> (optional) LLM with strict citation policy -> Answer(evidence, citations)
 ```
 
+A `Task` (`agentic_rag.agent.tasks`) says which prompt to use, what to search and whether the answer must cite. `run_task` runs any of them. When a task searches twice, each search gets half of the token budget.
+
 ## Ports
 
 The ports are:
