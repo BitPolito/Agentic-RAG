@@ -11,10 +11,14 @@ from agentic_rag.ports import TokenCounter
 from agentic_rag.types import Block, BlockKind, Chunk, Document, ParentChunk
 
 _MIN_TABLE_WORDS = 4
+_MIN_WORDS = 3  # "Page 3 of 10" has two
 _MAX_CAPTION_SHARE = 0.6
 _ATOMIC_KINDS = (BlockKind.TABLE, BlockKind.FORMULA, BlockKind.CODE)
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?=\s+[A-Z"])')
 _FIGURE_CAPTION = re.compile(r"_Figure\s+\d[\d.-]*[^_]*_", re.IGNORECASE)
+# A word, or two characters of the Chinese and Japanese scripts, which have no spaces.
+_CJK = r"[\u3040-\u30ff\u3400-\u9fff]"
+_LETTERS = re.compile(rf"{_CJK}{{2}}|(?:(?!{_CJK})[^\W\d_])+")
 # Underscores inside a word, as in OP_RETURN, are not emphasis.
 _EMPHASIS = re.compile(r"[*`]+|(?<!\w)_+|_+(?!\w)")
 
@@ -80,7 +84,7 @@ def chunk_document(
         min_words = _MIN_TABLE_WORDS if block.kind is BlockKind.TABLE else config.child_min_words
         for parent_text in _group_sentences(text, config.parent_words, min_words):
             # Text without spaces has few words but can be long.
-            if _word_count(parent_text) < min_words and fits(parent_text):
+            if _word_count(parent_text) < min_words and fits(parent_text) and _is_noise(block):
                 short.append(parent_text)
                 continue
             if not sections:
@@ -141,6 +145,12 @@ def chunk_document(
 
 def _word_count(text: str) -> int:
     return len(text.split())
+
+
+def _is_noise(block: Block) -> bool:
+    """Tell a page number or a similar label from a short text, by the words without digits."""
+    needed = 1 if block.kind in (BlockKind.CODE, BlockKind.FORMULA) else _MIN_WORDS
+    return len(_LETTERS.findall(block.text)) < needed
 
 
 def _is_mostly_captions(text: str) -> bool:
