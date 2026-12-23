@@ -38,6 +38,8 @@ uv run pytest
 
 The tests of the `local` adapters need a real model, so a plain `uv run pytest` skips them. The `local-models` job in CI shows how to run them.
 
+The API reference is made from the docstrings, so a new module needs no page. `uv run --group docs mkdocs serve` shows the site while you write. CI builds it, and fails on a broken link or reference.
+
 CI runs every check on each pull request. The `quality-gate` job aggregates them, and it is the only required status check.
 
 ## 3. Picking up work

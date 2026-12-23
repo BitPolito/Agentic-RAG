@@ -1,0 +1,29 @@
+site_name: Agentic-RAG
+repo_url: https://github.com/BitPolito/Agentic-RAG
+strict: true
+theme:
+  name: material
+hooks: [mkdocs_hooks.py]
+validation:
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+markdown_extensions:
+  - pymdownx.superfences
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [packages/engine/src, packages/code-rag/src]
+          options:
+            filters: public
+            show_submodules: true
+            show_root_heading: true
+            heading_level: 1
+            show_source: false
+            # Fields say their type, and most have no docstring of their own.
+            show_if_no_docstring: true
+            show_signature_annotations: true
+            separate_signature: true
+            signature_crossrefs: true
