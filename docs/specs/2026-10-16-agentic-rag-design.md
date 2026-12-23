@@ -120,7 +120,7 @@ agentic_rag/
 └── adapters/     # optional extras, each importable only if its extra is installed
     ├── qvac/        # [qvac]  Embedder + VectorStore + LLM over the QVAC HTTP contract
     ├── local/       # [local] sentence-transformers embeddings, llama.cpp LLM (GPU)
-    ├── vector/      # [faiss] or [lancedb], chosen by ADR in milestone E3
+    ├── vector/      # [vector] VectorStore on SQLite and NumPy (ADR-0006)
     ├── lexical/     # BM25 with JSON persistence (no pickle), injectable tokenizer/synonyms
     ├── sql/         # [sql]   ParentStore on SQLAlchemy
     ├── cache/       # [redis] answer cache

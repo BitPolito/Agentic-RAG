@@ -3,11 +3,15 @@
 Any change to these fields needs an ADR.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
 from agentic_rag.types.document import BlockKind
+
+# What an answer cites. No pack has a billion passages, and int() refuses very long numbers.
+CITATION_MARKER = re.compile(r"\[ref_([0-9]{1,9})\]", re.IGNORECASE)
 
 
 class CitationAnchor(BaseModel):
@@ -84,7 +88,13 @@ class EvidencePack(BaseModel):
     sources: list[str] = []
 
     def context_block(self) -> str:
-        """Join the passages for an LLM prompt, numbered with citable [ref_N] markers."""
+        """Join the passages for an LLM prompt, numbered with citable [ref_N] markers.
+
+        A marker inside a passage becomes `[ref N]`, so that each number means one passage.
+        `deduped_passages` keeps the original text: code that builds its own prompt from it has to
+        replace `CITATION_MARKER` too.
+        """
         return "\n\n---\n\n".join(
-            f"[ref_{i}] {text}" for i, text in enumerate(self.deduped_passages, start=1)
+            f"[ref_{i}] {CITATION_MARKER.sub(lambda marker: marker[0].replace('_', ' '), text)}"
+            for i, text in enumerate(self.deduped_passages, start=1)
         )

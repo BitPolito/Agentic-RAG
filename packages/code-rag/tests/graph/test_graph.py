@@ -4,6 +4,7 @@ from textwrap import dedent
 import pytest
 from agentic_rag_code.adapters.sqlite import SqliteCodeGraphStore
 from agentic_rag_code.graph import build_graph
+from agentic_rag_code.parsers import typescript
 from agentic_rag_code.parsers.python import extract
 from agentic_rag_code.types import Edge, EdgeType, SymbolKind
 
@@ -425,6 +426,33 @@ def test_a_submodule_can_be_named_like_the_function_it_holds() -> None:
 
 def test_the_result_does_not_depend_on_the_order_of_the_files() -> None:
     assert build(FIXTURE) == build(dict(reversed(FIXTURE.items())))
+
+
+def test_names_never_lead_from_one_language_to_the_other() -> None:
+    python = {
+        "config.py": "def load(): ...",
+        "lib/api.py": "def get(): ...",
+        "main.py": "from lib.api import get\nfrom .web import a\nget()\na.own()",
+    }
+    source = """
+        import { load } from './config.py';
+        import { get } from './lib/api';
+        load();
+        get();
+        function own() {}
+        own();
+        @load class C extends Base {}
+        """
+    files = [extract(path, text) for path, text in python.items()]
+    files += [typescript.extract(path, dedent(source)) for path in ("web.ts", "web/a.ts")]
+    graph = build_graph("fixture", files)
+    for path in ("web.ts", "web/a.ts"):
+        edges = graph[path][1]
+        assert targets(edges) == ["?load", "?get", f"{path}::own"]
+        assert targets(edges, EdgeType.IMPORTS) == ["?./config.py.load", "?./lib/api.get"]
+        assert targets(edges, EdgeType.REFERENCES) == ["?load"]
+        assert targets(edges, EdgeType.INHERITS) == ["?Base"]
+    assert targets(graph["main.py"][1]) == ["lib/api.py::get", "?a.own"]
 
 
 def test_the_repository_must_be_a_slug() -> None:

@@ -30,7 +30,7 @@ agentic_rag.types                          domain-neutral data model
 
 **Ingestion**
 
-The application runs one ingestion of a document at a time, and does not delete the document meanwhile, for example with one queue or one lock for each document. The engine takes no lock, because its stores can be shared by several processes. Two versions of one document written together can mix: a chunk of one is then shown with the text of the other. Ingesting the document again, alone, repairs it. Different documents can be ingested at the same time.
+The application runs one ingestion of a document at a time, and does not delete the document meanwhile, for example with one queue or one lock for each document. The engine takes no lock, because its stores can be shared by several processes. Two versions of one document written together can mix: a chunk of one then has a parent of the other. When that parent does not contain the chunk, `HybridRetriever` shows the chunk alone, with a warning that names the document. Ingesting the document again, alone, repairs it. Different documents can be ingested at the same time.
 
 ```
 file -> Parser -> Document(blocks) -> Cleaner -> Chunker -> (parents, children)

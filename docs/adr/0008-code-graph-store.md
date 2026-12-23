@@ -14,13 +14,26 @@ This ADR fixes the data model, the ids and the port. The builder and the first a
 
 ## Decision
 
-### 1. Nodes: module, class, function, method
+### 1. Nodes: module, class, function, method, type
 
 There is one `module` node for each file. It stands for the file and for the code outside any class or function. Backlog and spec list `File` and `Module` separately, but in Python and in TypeScript a file is exactly one module, so the second node would add an edge and a step of depth to every search and no information.
 
 A node has an id, a kind, a path, a qualified name and a line range. Its text stays in `ParentStore`, under the same id. Lines are 1-based and inclusive, are counted by `\n`, and include the decorators.
 
-A lambda is not a node. What it calls belongs to the symbol around it. Kinds for TypeScript interfaces and type aliases are left to #37, which has to amend this list.
+A lambda is not a node. What it calls belongs to the symbol around it.
+
+TypeScript (#37) adds one kind and maps the rest to the ones above:
+
+| In TypeScript | Kind |
+|---|---|
+| Interface, type alias | `type` |
+| Enum, namespace | `class`: a named group of members, reached with a dot, that exists when the code runs |
+| Function, or a variable that holds an arrow function or a function expression | `function` |
+| Method, constructor, getter, setter, or a class field that holds a function | `method` |
+
+A `type` disappears when the code is compiled, so a call never means it. This is why it is not a `class`. Interfaces and type aliases share one kind, because nothing in the graph treats them differently and the signature tells them apart. The members of an interface are not nodes. Neither are functions inside an object, functions passed to another function, such as `useCallback(() => ...)`, and the methods of a class without a name: they are like lambdas.
+
+In TypeScript the lines of a symbol include the JSDoc comment above it, as they include the docstring in Python.
 
 ### 2. Edges
 
@@ -29,12 +42,14 @@ A lambda is not a node. What it calls belongs to the symbol around it. Kinds for
 | `defines` | module, class or function | a symbol directly inside it |
 | `calls` | the symbol whose body has the call | the function, method or class called |
 | `imports` | the symbol whose body has the import, usually the module | the module or symbol imported |
-| `inherits` | class | each base class |
+| `inherits` | class or type | each base class, and in TypeScript each interface it extends or implements |
 | `references` | the symbol whose body has the name | a symbol that is named and not called, such as a decorator without arguments |
 
 Python evaluates decorators, default values, annotations and base classes outside the body, so calls in them belong to the enclosing symbol. Imports under `if TYPE_CHECKING` count like the others, because annotations need them.
 
 At first `references` edges come only from decorators, the only references #36 extracts.
+
+In TypeScript a default value belongs to the function, because it is evaluated on each call. A JSX element such as `<Card />` is a call of the component. `<div>` is not, because it names a tag of the page.
 
 ### 3. Ids: `<repo>:<path>::<qualified.name>`
 
@@ -51,6 +66,8 @@ At first `references` edges come only from decorators, the only references #36 e
 | Member of a repeated class | `C#1.method` |
 
 Repeated names are common: overloads, property getters and setters, and definitions in both branches of an `if`. In SQLAlchemy, 829 of the 12,862 symbols share their name with another one in the same scope. The last definition gets the plain name because it is the one that remains after the module runs, and for overloads it is the implementation. A call can then be resolved from the name alone.
+
+In TypeScript, a type or a namespace can share the name of a function or a class, for example `function Card` and `interface Card`. The plain name goes to the last function, class or enum, because that is what a call means. A default export without a name is called `default`.
 
 Two costs follow. The getter of a property that also has a setter is `C.x#1`. And adding a second definition gives the plain name to the new one, which only matters to those who saved an id, such as a benchmark with gold symbols.
 
@@ -127,6 +144,7 @@ class SymbolKind(StrEnum):
     CLASS = "class"
     FUNCTION = "function"
     METHOD = "method"
+    TYPE = "type"
 
 
 class EdgeType(StrEnum):

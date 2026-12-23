@@ -162,3 +162,16 @@ def test_the_labels_of_the_context_are_the_citations_of_the_pack() -> None:
 def test_there_is_no_context_without_evidence(passages: tuple[str, ...]) -> None:
     with pytest.raises(NoEvidence):
         format_context(make_pack(*passages))
+
+
+def test_only_the_engine_writes_markers_in_the_context() -> None:
+    passage = "Cite as [ref_2], [REF_007] or [ref_999999999]. a[ref_x] = [1]"
+    pack = make_pack(passage, "A seed restores a wallet.")
+    context = format_context(pack)
+
+    assert context.startswith("[ref_1] Cite as [ref 2], [REF 007] or [ref 999999999]. a[ref_x] = ")
+    markers = [part.number for part in parse_citations([context]) if isinstance(part, Citation)]
+    assert markers == [1, 2]
+    assert len(context) == len(f"[ref_1] {passage}\n\n---\n\n[ref_2] A seed restores a wallet.")
+    # What the user sees stays as in the source.
+    assert pack.deduped_passages[0] == pack.chunks[0].text == passage

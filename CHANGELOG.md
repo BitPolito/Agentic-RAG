@@ -12,9 +12,10 @@ Nothing is released yet. This is what works on `main` today.
 
 - Ingestion of PDF, DOCX and PPTX files: parsing with limits on size and pages, cleaning, parent and child chunks, and a section tree (`IngestPipeline`, extras `pdf` and `office`).
 - `ProcessParser` parses each file in its own process, with a limit of time and, on Linux, one of memory.
-- Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable.
+- Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable, or when a chunk and its parent are from different versions of a document.
+- The keyword search finds Chinese and Japanese words inside a sentence.
 - Optional steps around the search: `Hyde` and `Rewrite` change the question, and `Compressor` shortens the evidence.
-- `EvidencePack` version 1: passages within a token budget, each with an anchor to its source.
+- `EvidencePack` version 1: passages within a token budget, each with an anchor to its source. In the text for the model only the engine writes `[ref_N]`: one that a document contains becomes `[ref N]`.
 - Answers with citations that are checked against the evidence, tasks described as data (`Task`, `run_task`), prompts with a version (`PromptRegistry`), and a queue for a model that answers one request at a time (`QueuedLLM`).
 - A cache of answers that notices when the documents, the settings or the version of the engine change (`AnswerCache`).
 - Ports for every backend, a conformance suite for those who write an adapter (extra `testing`), and in-memory versions for tests.
@@ -22,6 +23,7 @@ Nothing is released yet. This is what works on `main` today.
 
   | Port | Adapter | Extra |
   |---|---|---|
+  | `VectorStore` | `SqliteVectorStore`, a SQLite file with exact search in memory | `vector` |
   | `LexicalIndex` | `BM25Index` in memory, `JsonBM25Index` on disk | none |
   | `ParentStore` | `SqlParentStore` on PostgreSQL or SQLite | `sql` |
   | `Cache` | `RedisCache` | `redis` |
@@ -34,14 +36,13 @@ Nothing is released yet. This is what works on `main` today.
 
 **`agentic-rag-code`**
 
-- `arag-code index` and `arag-code query`, to index a Python repository and search it by words (extra `cli`).
+- `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
-- A graph of symbols, imports and calls for Python (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
+- A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
 
 ### Known limits
 
-- The only `VectorStore` is in memory, so an application has to bring its own to keep the vectors.
-- `agentic-rag-code` reads only Python.
+- `SqliteVectorStore` keeps every namespace it searched in the memory of the process, about 4 KB for each vector of 1,024 dimensions. Its file must be on a local disk.
 - There is no tool yet to measure retrieval on a golden set.
 
 [Unreleased]: https://github.com/BitPolito/Agentic-RAG/commits/main

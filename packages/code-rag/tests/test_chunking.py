@@ -10,6 +10,7 @@ from agentic_rag.ports import TokenCounter
 from agentic_rag.types import BlockKind, IngestResult, ScoredChunk
 from agentic_rag_code.chunking import chunk_file, code_anchor
 from agentic_rag_code.graph import build_graph
+from agentic_rag_code.parsers import typescript
 from agentic_rag_code.parsers.python import extract, statement_lines
 
 SAMPLE = (Path(__file__).parent / "parsers" / "sample.py.txt").read_text(encoding="utf-8")
@@ -159,7 +160,9 @@ def test_chunks_are_exact_and_unique_at_any_size(source: str, max_tokens: int) -
     result = chunk(source, max_tokens)
     assert_exact(source, result)
     assert len({c.id for c in result.chunks}) == len(result.chunks)
-    assert {c.parent_id for c in result.chunks} <= {parent.id for parent in result.parents}
+    # HybridRetriever takes a parent without the chunk for one of another version.
+    parents = {parent.id: parent.text for parent in result.parents}
+    assert all(c.text in parents[c.parent_id] for c in result.chunks)
     assert all(c.token_count <= max_tokens for c in result.chunks)
 
 
@@ -322,6 +325,78 @@ def test_the_evidence_names_file_symbol_and_lines() -> None:
 
 def test_the_label_of_one_line_has_one_number() -> None:
     assert code_anchor(chunk("a()\n").chunks[0]).citation_label == "pkg/a.py:1"
+
+
+TYPESCRIPT = """import { a } from './a';
+
+/** Props. */
+interface Props { title: string }
+
+export class Store {
+  items = [];
+
+  @bound
+  add(item) {
+    this.items.push(item);
+  }
+
+  size = 0;
+}
+
+export default function Card({ title }: Props) {
+  const open = useCallback(() => {
+    a();
+    a(title);
+  }, [title]);
+  return (
+    <section>
+      {/* The title. */}
+      <h1>{title}</h1>
+      <button onClick={open}>Perché</button>
+    </section>
+  );
+}
+
+describe('Card', () => {
+  it('opens', () => { a(); });
+});
+"""
+
+
+def chunk_typescript(source: str, max_tokens: int) -> IngestResult:
+    return chunk_file(
+        typescript.extract("a.tsx", source),
+        source,
+        typescript.statement_lines(source),
+        repo="repo",
+        namespace="repo-1a2b",
+        counter=WORDS,
+        max_tokens=max_tokens,
+    )
+
+
+def test_typescript_files_have_chunks_for_their_symbols() -> None:
+    result = chunk_typescript(TYPESCRIPT, 1000)
+    assert ranges(result) == [
+        ("<module>", 1, 1),
+        ("<module>", 31, 33),
+        ("Props", 3, 4),
+        ("Store", 6, 7),
+        ("Store", 14, 15),
+        ("Store.add", 9, 12),
+        ("Card", 17, 29),
+    ]
+    assert_exact(TYPESCRIPT, result)
+
+
+@pytest.mark.parametrize("max_tokens", [18, 20, 30, 45, 60])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_chunks_of_typescript_are_exact_at_any_size(max_tokens: int, newline: str) -> None:
+    source = TYPESCRIPT.replace("\n", newline)
+    result = chunk_typescript(source, max_tokens)
+    assert_exact(source, result)
+    assert all(c.token_count <= max_tokens for c in result.chunks)
+    assert bool(result.warnings) == (max_tokens < 30)
 
 
 def test_a_very_long_line_is_not_copied_for_each_statement() -> None:

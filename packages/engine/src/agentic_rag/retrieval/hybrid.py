@@ -144,7 +144,16 @@ class HybridRetriever:
             return {}
         if missing := [parent_id for parent_id in ids if parent_id not in parents]:
             warnings.append(f"parents not found: {', '.join(missing)}")
-        return parents
+        other = {
+            hit.chunk.parent_id: hit.chunk.doc_id
+            for hit in hits
+            if hit.chunk.parent_id in parents
+            and hit.chunk.text not in parents[hit.chunk.parent_id].text
+        }
+        if other:
+            documents = ", ".join(dict.fromkeys(other.values()))
+            warnings.append(f"the text around chunks is from another version of: {documents}")
+        return {id_: parent for id_, parent in parents.items() if id_ not in other}
 
 
 def _describe(error: AgenticRagError) -> str:

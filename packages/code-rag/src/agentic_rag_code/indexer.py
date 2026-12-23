@@ -1,7 +1,7 @@
 """Keeps the index of a repository up to date."""
 
 import hashlib
-from collections.abc import Callable, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TypeAlias
@@ -13,9 +13,10 @@ from pydantic import TypeAdapter
 from agentic_rag_code.chunking import chunk_file
 from agentic_rag_code.files import list_files, read_source
 from agentic_rag_code.graph import build_graph
-from agentic_rag_code.parsers import python
+from agentic_rag_code.parsers import python, typescript
 from agentic_rag_code.ports import CodeGraphStore
 from agentic_rag_code.types import FileSymbols
+from agentic_rag_code.typescript_modules import SETTINGS
 
 _Language: TypeAlias = tuple[
     Callable[[str, str], FileSymbols],  # extract
@@ -24,6 +25,8 @@ _Language: TypeAlias = tuple[
 
 LANGUAGES: Mapping[str, _Language] = {
     ".py": (python.extract, python.statement_lines),
+    ".ts": (typescript.extract, typescript.statement_lines),
+    ".tsx": (typescript.extract, typescript.statement_lines),
 }
 
 # In the record of a file while its stores are being written.
@@ -112,7 +115,7 @@ class RepositoryIndexer:
         if not files:
             raise ValueError("\n".join([f"no source file to index in {root}", *warnings]))
 
-        graph = build_graph(namespace, files)
+        graph = build_graph(namespace, files, self._settings(root, sources, warnings))
         gone = [path for path in self.record if path not in sources]
         for path in gone:
             self._remove(namespace, path)
@@ -142,6 +145,18 @@ class RepositoryIndexer:
             cut=cut,
             warnings=warnings,
         )
+
+    def _settings(self, root: Path, sources: Iterable[str], warnings: list[str]) -> dict[str, str]:
+        """Read the files that tell where TypeScript modules are."""
+        if not any(path.endswith((".ts", ".tsx")) for path in sources):
+            return {}
+        settings = {}
+        for path in filter(SETTINGS.search, list_files(root, {".json"})[0]):
+            try:
+                settings[path] = read_source(root / path)
+            except (OSError, ValueError) as error:
+                warnings.append(f"{path}: skipped, {error}")
+        return settings
 
     def _write(self, namespace: Namespace, chunked: IngestResult) -> bool:
         """Write the text and vectors of a file, unless the stores already have them."""
