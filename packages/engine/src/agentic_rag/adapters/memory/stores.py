@@ -5,63 +5,14 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
-from threading import Lock
-from typing import Generic, TypeVar
 
+from agentic_rag.adapters._documents import DocumentStore, top_hits
 from agentic_rag.errors import IndexNotFound
 from agentic_rag.types import Chunk, Namespace, ParentChunk, ScoredChunk, Vector
-
-T = TypeVar("T")
 
 # The usual BM25 constants: term frequency saturation and length normalisation.
 K1 = 1.5
 B = 0.75
-
-
-class _Documents(Generic[T]):
-    """Records grouped by namespace and document."""
-
-    def __init__(self) -> None:
-        """Start empty."""
-        self._namespaces: dict[Namespace, dict[str, list[T]]] = {}
-        self._lock = Lock()
-
-    def delete(self, namespace: Namespace, doc_id: str) -> None:
-        """Remove everything stored for one document."""
-        with self._lock:
-            self._namespaces.get(namespace, {}).pop(doc_id, None)
-
-    def drop(self, namespace: Namespace) -> None:
-        """Remove the namespace and everything in it."""
-        with self._lock:
-            self._namespaces.pop(namespace, None)
-
-    def _write(
-        self,
-        namespace: Namespace,
-        doc_id: str,
-        chunks: Sequence[Chunk] | Sequence[ParentChunk],
-        records: list[T],
-    ) -> None:
-        for chunk in chunks:
-            if (chunk.namespace, chunk.doc_id) != (namespace, doc_id):
-                raise ValueError(f"{chunk.id!r} does not belong to {doc_id!r} in {namespace!r}")
-        with self._lock:
-            self._namespaces.setdefault(namespace, {})[doc_id] = records
-
-    def _read(self, namespace: Namespace) -> list[T]:
-        with self._lock:
-            if namespace not in self._namespaces:
-                raise IndexNotFound(f"namespace {namespace!r} does not exist", backend="memory")
-            documents = self._namespaces[namespace].values()
-            return [record for records in documents for record in records]
-
-
-def _top(hits: list[ScoredChunk], k: int, doc_ids: AbstractSet[str] | None) -> list[ScoredChunk]:
-    if k < 0:
-        raise ValueError(f"k must not be negative, got {k}")
-    allowed = [hit for hit in hits if doc_ids is None or hit.chunk.doc_id in doc_ids]
-    return sorted(allowed, key=lambda hit: hit.score, reverse=True)[:k]
 
 
 def _cosine(left: Vector, right: Vector) -> float:
@@ -74,7 +25,7 @@ def _words(text: str) -> list[str]:
     return re.findall(r"\w+", text.lower())
 
 
-class InMemoryVectorStore(_Documents[tuple[Chunk, Vector]]):
+class InMemoryVectorStore(DocumentStore[tuple[Chunk, Vector]]):
     """Compares the query with every vector."""
 
     def replace(
@@ -98,10 +49,10 @@ class InMemoryVectorStore(_Documents[tuple[Chunk, Vector]]):
         """Return up to k chunks by descending cosine similarity."""
         records = self._read(namespace)
         hits = [ScoredChunk(chunk, _cosine(vector, stored)) for chunk, stored in records]
-        return _top(hits, k, doc_ids)
+        return top_hits(hits, k, doc_ids)
 
 
-class InMemoryLexicalIndex(_Documents[Chunk]):
+class InMemoryLexicalIndex(DocumentStore[Chunk]):
     """BM25 computed on the whole namespace at each search."""
 
     def replace(self, namespace: Namespace, doc_id: str, chunks: Sequence[Chunk]) -> None:
@@ -131,10 +82,10 @@ class InMemoryLexicalIndex(_Documents[Chunk]):
                     rarity * frequency * (K1 + 1) / (frequency + K1 * (1 - B + B * length))
                 )
         hits = [ScoredChunk(chunk, score) for chunk, score in zip(chunks, scores, strict=True)]
-        return _top([hit for hit in hits if hit.score > 0], k, doc_ids)
+        return top_hits([hit for hit in hits if hit.score > 0], k, doc_ids)
 
 
-class InMemoryParentStore(_Documents[ParentChunk]):
+class InMemoryParentStore(DocumentStore[ParentChunk]):
     """Parent chunks, looked up by id."""
 
     def replace(self, namespace: Namespace, doc_id: str, parents: Sequence[ParentChunk]) -> None:
