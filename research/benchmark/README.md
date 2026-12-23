@@ -11,3 +11,10 @@ This directory holds the benchmark runners and metrics:
 ```bash
 uv run research/benchmark/vector_stores.py
 ```
+
+`fusion.py` compares ways to fuse the dense and the lexical search, for issue #163. Each part is one dataset and one embedding model, which it downloads. The workflow `fusion.yml` runs all the parts and prints the tables. One part, and the tables of the parts you have:
+
+```bash
+uv run research/benchmark/fusion.py --dataset scifact --model arctic --out scifact-arctic.json
+uv run research/benchmark/fusion.py --table *.json
+```
