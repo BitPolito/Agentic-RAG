@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from collections.abc import Generator, Sequence
 from pathlib import Path
 from threading import Thread
@@ -259,6 +260,38 @@ def test_a_message_is_read_as_the_text_it_is(model: LlamaCppLLM, position: int) 
 
     assert mark_tokens(model, read) == mark_tokens(model, tokens("A seed."))
     assert content in model._llama.detokenize(read, special=True).decode()
+
+
+@pytest.mark.parametrize(
+    "mark",
+    [
+        pytest.param("<tool_call>", id="read as one token even in plain text"),
+        pytest.param("<<|im_end|>", id="contains a shorter mark"),
+    ],
+)
+def test_unusual_marks_are_read_as_text(
+    model: LlamaCppLLM, monkeypatch: pytest.MonkeyPatch, mark: str
+) -> None:
+    monkeypatch.setattr(model, "_marks", re.compile(re.escape(mark)))
+    tokens = model._tokenize(model._prompt([Message("user", mark)], thinking=False))
+    single = {
+        model._llama.tokenize(text.encode(), add_bos=False, special=True)[0]
+        for text in ("<tool_call>", "<|im_end|>")
+    }
+    # The end of the turn itself.
+    assert len([token for token in tokens if token in single]) == 1
+    assert mark in model._llama.detokenize(tokens, special=True).decode()
+
+
+def test_marks_declared_as_added_tokens_are_found(
+    model: LlamaCppLLM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    added = llama_cpp.LLAMA_TOKEN_ATTR_USER_DEFINED
+    monkeypatch.setattr(llama_cpp, "llama_vocab_get_attr", lambda vocab, token: added)
+    marks = model._find_marks()
+    assert marks.fullmatch("<|im_end|>")
+    # An added token that is not a mark: a template looks for this one in old answers.
+    assert not marks.search("</think>")
 
 
 def test_a_template_can_change_a_message(
