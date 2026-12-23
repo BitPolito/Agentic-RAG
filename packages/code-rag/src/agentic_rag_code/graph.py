@@ -7,9 +7,10 @@ prefers a missing edge to a wrong one.
 import re
 import sys
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from types import MappingProxyType
 from typing import TypeAlias
 
 from agentic_rag.types import Namespace
@@ -36,7 +37,11 @@ _PROPERTY = re.compile(r"\w*property|setter|getter|deleter")
 _CLASS_METHODS = {"__new__", "__init_subclass__", "__class_getitem__"}
 
 
-def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, FileGraph]:
+def build_graph(
+    repo: Namespace,
+    files: Iterable[FileSymbols],
+    settings: Mapping[str, str] = MappingProxyType({}),
+) -> dict[str, FileGraph]:
     """Resolve the names of a whole repository.
 
     Names never lead from Python to TypeScript, or back.
@@ -44,6 +49,9 @@ def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, File
     Args:
         repo: First part of the symbol ids.
         files: Every file of the repository, each path once.
+        settings: The text of each `tsconfig*.json` and `package.json`, by path. Without them,
+            TypeScript files find only the modules with a relative name. A file that is not valid
+            is ignored.
 
     Returns:
         The symbols and edges of each path, ready for `CodeGraphStore.replace`.
@@ -54,7 +62,7 @@ def build_graph(repo: Namespace, files: Iterable[FileSymbols]) -> dict[str, File
     TypeAdapter(Namespace).validate_python(repo)
     files = list(files)
     python = _Resolver([file for file in files if _is_python(file)])
-    typescript = TypeScriptResolver([file for file in files if not _is_python(file)])
+    typescript = TypeScriptResolver([file for file in files if not _is_python(file)], settings)
     return {
         file.path: _build_file(repo, file, python if _is_python(file) else typescript)
         for file in files
