@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["agentic-rag", "agentic-rag-code"]
 
 [dependency-groups]
-dev = ["agentic-rag[office,pdf,redis,sql]", "psycopg[binary]>=3.2", "ruff", "mypy", "pytest", "pytest-cov", "import-linter"]
+dev = ["agentic-rag[office,pdf,redis,sql,vector]", "psycopg[binary]>=3.2", "ruff", "mypy", "pytest", "pytest-cov", "import-linter"]
 docs = ["mkdocs-material>=9.8.3", "mkdocstrings[python]>=1.0.8"]
 local = ["agentic-rag[local]"]
 

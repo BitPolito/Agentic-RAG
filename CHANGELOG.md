@@ -21,6 +21,7 @@ Nothing is released yet. This is what works on `main` today.
 
   | Port | Adapter | Extra |
   |---|---|---|
+  | `VectorStore` | `SqliteVectorStore`, a SQLite file with exact search in memory | `vector` |
   | `LexicalIndex` | `BM25Index` in memory, `JsonBM25Index` on disk | none |
   | `ParentStore` | `SqlParentStore` on PostgreSQL or SQLite | `sql` |
   | `Cache` | `RedisCache` | `redis` |
@@ -39,7 +40,7 @@ Nothing is released yet. This is what works on `main` today.
 
 ### Known limits
 
-- The only `VectorStore` is in memory, so an application has to bring its own to keep the vectors.
+- `SqliteVectorStore` keeps every namespace it searched in the memory of the process, about 4 KB for each vector of 1,024 dimensions. Its file must be on a local disk.
 - `agentic-rag-code` reads only Python.
 - There is no tool yet to measure retrieval on a golden set.
 
