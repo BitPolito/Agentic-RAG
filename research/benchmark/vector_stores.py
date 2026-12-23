@@ -185,8 +185,6 @@ class Faiss(Sqlite):
             return self.indexes[ns]
 
     def build(self, ns: str) -> Any:
-        import faiss
-
         (count,) = self.db.execute(
             "SELECT count(*) FROM chunks WHERE namespace = ?", (ns,)
         ).fetchone()
@@ -198,6 +196,12 @@ class Faiss(Sqlite):
         for place, (row, vector) in enumerate(found):
             rows[place] = row
             data[place] = np.frombuffer(vector, np.float32)
+        return self.make_index(data, rows)
+
+    def make_index(self, data: Matrix, rows: Any) -> Any:
+        import faiss
+
+        count = len(rows)
         flat = faiss.IndexFlatIP(self.dimension)
         if not self.ivf:
             index = faiss.IndexIDMap2(flat)
@@ -214,26 +218,71 @@ class Faiss(Sqlite):
     def search(
         self, ns: str, vector: Matrix, k: int, docs: Sequence[str] | None = None
     ) -> list[Hit]:
-        import faiss
-
         index = self.index(ns)
-        options = None
-        if docs is not None:
-            chosen = faiss.IDSelectorBatch(np.array(self.rows(ns, docs), np.int64))
-            options = (
-                faiss.SearchParametersIVF(sel=chosen, nprobe=index.nlist)
-                if self.ivf
-                else faiss.SearchParameters(sel=chosen)
-            )
+        options = None if docs is None else self.only(self.rows(ns, docs), index)
         scores, rows = index.search(vector[None], k, params=options)
         found = zip(rows[0].tolist(), scores[0].tolist(), strict=True)
         return self.texts({row: score for row, score in found if row >= 0})
+
+    def only(self, rows: list[int], index: Any) -> Any:
+        import faiss
+
+        chosen = faiss.IDSelectorBatch(np.array(rows, np.int64))
+        if self.ivf:
+            return faiss.SearchParametersIVF(sel=chosen, nprobe=index.nlist)
+        return faiss.SearchParameters(sel=chosen)
 
 
 class FaissIvf(Faiss):
     """The same, with an approximate index."""
 
     ivf = True
+
+
+class MemoryIndex:
+    """The part of a FAISS index that `Faiss` uses, in NumPy."""
+
+    def __init__(self, data: Matrix, ids: Any) -> None:
+        self.data, self.ids, self.count = data, ids, len(ids)
+
+    def remove_ids(self, gone: Any) -> None:
+        # The last vectors move to the empty places, so little is copied.
+        for place in np.flatnonzero(np.isin(self.ids[: self.count], gone))[::-1]:
+            self.count -= 1
+            self.data[place], self.ids[place] = self.data[self.count], self.ids[self.count]
+
+    def add_with_ids(self, data: Matrix, ids: Any) -> None:
+        end = self.count + len(ids)
+        if end > len(self.ids):
+            room = end // 10 + 1
+            self.data = np.concatenate(
+                [self.data[: self.count], data, np.empty_like(self.data[:room])]
+            )
+            self.ids = np.concatenate([self.ids[: self.count], ids, np.zeros(room, np.int64)])
+        else:
+            self.data[self.count : end], self.ids[self.count : end] = data, ids
+        self.count = end
+
+    def search(self, vectors: Matrix, k: int, params: Any = None) -> tuple[Any, Any]:
+        data, ids = self.data[: self.count], self.ids[: self.count]
+        if params is not None:
+            chosen = np.flatnonzero(np.isin(ids, params))
+            data, ids = data[chosen], ids[chosen]
+        scores = data @ vectors[0]
+        k = min(k, len(ids))
+        best = np.argpartition(-scores, k - 1)[:k]
+        best = best[np.argsort(-scores[best])]
+        return scores[best][None], ids[best][None]
+
+
+class Numpy(Faiss):
+    """The same as `Faiss`, with a matrix instead of its index."""
+
+    def make_index(self, data: Matrix, rows: Any) -> Any:
+        return MemoryIndex(data, rows)
+
+    def only(self, rows: list[int], index: Any) -> Any:
+        return rows
 
 
 class SqliteVec(Sqlite):
@@ -272,6 +321,27 @@ class SqliteVec(Sqlite):
             "SELECT row, distance FROM vectors WHERE vector MATCH ? AND k = ? AND namespace = ?"
             f"{only} ORDER BY distance",
             (vector.tobytes(), k, ns, *rows),
+        )
+        return self.texts({row: 1 - distance for row, distance in found})
+
+
+class SqliteVecPlain(Faiss):
+    """Vectors in an ordinary table. sqlite-vec only computes the distances."""
+
+    def prepare(self, db: sqlite3.Connection) -> None:
+        import sqlite_vec
+
+        db.enable_load_extension(True)
+        sqlite_vec.load(db)
+
+    def search(
+        self, ns: str, vector: Matrix, k: int, docs: Sequence[str] | None = None
+    ) -> list[Hit]:
+        only = "" if docs is None else f" AND doc IN ({', '.join('?' * len(docs))})"
+        found = self.db.execute(
+            "SELECT row, vec_distance_cosine(vector, ?) AS distance FROM chunks JOIN vectors"
+            f" USING (row) WHERE namespace = ?{only} ORDER BY distance LIMIT ?",
+            (vector.tobytes(), ns, *(docs or []), k),
         )
         return self.texts({row: 1 - distance for row, distance in found})
 
@@ -325,8 +395,7 @@ class Lance:
     def replace(
         self, ns: str, doc: str, ids: Sequence[str], texts: Sequence[str], data: Matrix
     ) -> None:
-        # One commit, so a crash leaves the old version or the new one. To delete and then add
-        # takes half the time, and a crash between the two loses the document.
+        # One commit, so a crash leaves the old version or the new one.
         (
             self.table(ns)
             .merge_insert("id")
@@ -360,6 +429,19 @@ class Lance:
         ]
 
 
+class LanceTwoCommits(Lance):
+    """The same, with a faster `replace` that a crash can cut in half.
+
+    The crash test must find lost documents here, or it finds nothing anywhere.
+    """
+
+    def replace(
+        self, ns: str, doc: str, ids: Sequence[str], texts: Sequence[str], data: Matrix
+    ) -> None:
+        self.delete(ns, doc)
+        self.load(ns, [doc] * len(ids), ids, texts, data)
+
+
 class LanceIvf(Lance):
     """The same, with the default approximate index."""
 
@@ -367,10 +449,13 @@ class LanceIvf(Lance):
 
 
 STORES: dict[str, Any] = {
+    "numpy": Numpy,
     "faiss-flat": Faiss,
     "faiss-ivf": FaissIvf,
     "sqlite-vec": SqliteVec,
+    "sqlite-vec-plain": SqliteVecPlain,
     "lancedb-flat": Lance,
+    "lancedb-two-commits": LanceTwoCommits,
     "lancedb-ivf": LanceIvf,
 }
 APPROXIMATE = {"faiss-ivf", "lancedb-ivf"}
@@ -498,7 +583,7 @@ def measure(name: str, count: int, dimension: int, many: bool, folder: Path) -> 
     for number in range(parts):
         search(number)  # the first search of a namespace is measured after the restart
     truth_times, truth = timed(lambda q=q: exact(q) for q in range(len(queries)))
-    result |= spread("numpy", truth_times)
+    result |= spread("reference", truth_times)
     times, found = timed(lambda q=q: search(q) for q in range(len(queries)))
     result |= spread("search", times)
     pairs = list(zip(truth, found, strict=False))
@@ -580,8 +665,8 @@ def write_forever(name: str, folder: Path, dimension: int, version: int) -> None
     while True:
         version += 1
         doc = rng.randrange(50)
-        print("start", doc, version, flush=True)
         data = version_vectors(doc, version, dimension)
+        print("start", doc, version, flush=True)
         store.replace("n0", f"doc{doc}", names(doc), [str(version)] * CHUNKS, data)
         print("done", doc, version, flush=True)
 
@@ -596,7 +681,7 @@ def crash(name: str, dimension: int, folder: Path) -> dict[str, Any]:
     question = version_vectors(0, 0, dimension)[0]
     reader.search("n0", question, K)
     result = {"store": name, "crashes": CRASHES, "during_a_write": 0}
-    result |= {"mixed": 0, "lost": 0, "wrong_vectors": 0, "stale_reader": 0, "failed_to_open": 0}
+    result |= {"damaged": 0, "lost": 0, "wrong_vectors": 0, "stale_reader": 0, "failed_to_open": 0}
     rng = random.Random(0)
     last = 0
     for _ in range(CRASHES):
@@ -631,7 +716,7 @@ def crash(name: str, dimension: int, folder: Path) -> dict[str, Any]:
         for doc, expected in saved.items():
             found = versions[doc]
             if len(found) != CHUNKS or len(set(found)) != 1:
-                result["mixed"] += 1
+                result["damaged"] += 1
                 continue
             if found[0] != expected and (doc, found[0]) != pending:
                 result["lost"] += 1

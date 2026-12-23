@@ -19,7 +19,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        store: [faiss-flat, faiss-ivf, sqlite-vec, lancedb-flat, lancedb-ivf]
+        store:
+          - numpy
+          - faiss-flat
+          - faiss-ivf
+          - sqlite-vec
+          - sqlite-vec-plain
+          - lancedb-flat
+          - lancedb-two-commits
+          - lancedb-ivf
         size: [10000, 100000, 500000]
     steps:
       - uses: actions/checkout@v7
