@@ -98,11 +98,11 @@ MODELS = {
 }
 
 K = RetrievalConfig().retrieve_k
-WEIGHTS = [weight / 10 for weight in range(1, 10)]  # of the lexical search
+WEIGHTS = [0.05, *(weight / 10 for weight in range(1, 10))]  # of the lexical search
 RRF_K = [1, 5, 10, 20, 60]
 METRICS = ["recall@5", "recall@20", "MRR@10", "nDCG@10"]
 PRESENT = "present formula"
-DEFAULTS = {PRESENT: RetrievalConfig().lexical_weight, "rrf": RetrievalConfig().rrf_k}
+DEFAULTS = (RetrievalConfig().lexical_weight, RetrievalConfig().rrf_k)
 # The language of a document is not known to the index, so both lists are always used.
 COMMON = {*STOPWORDS_EN_PLUS, *STOPWORDS_ITALIAN}
 
@@ -310,14 +310,10 @@ def table(paths: Sequence[Path]) -> None:
 
         return {option: max((r for r in rows if r[0] == option), key=quality) for option in options}
 
-    present: Row = (PRESENT, DEFAULTS[PRESENT])
+    present: Row = (PRESENT, DEFAULTS[0])
     chosen = choose(list(values))
-    shown = list(dict.fromkeys([present, ("rrf", DEFAULTS["rrf"]), *chosen.values()]))
-    shown += [
-        (option, present[1])
-        for option in options
-        if (option, present[1]) in rows and (option, present[1]) not in shown
-    ]
+    shown = [present]
+    shown += [r for r in rows if r != present and (r == chosen[r[0]] or r[1] in DEFAULTS)]
     random = np.random.default_rng(0)
     datasets = list(chosen_on)
     # The same questions are drawn for every option and every model.
@@ -365,11 +361,7 @@ def table(paths: Sequence[Path]) -> None:
             [cell[row][~chosen_on[name]].mean(axis=0) for (name, _), cell in values.items()], axis=0
         )
         numbers = " | ".join(f"{mean:.3f}" for mean in means)
-        mark = (
-            " (chosen)"
-            if chosen[row[0]] == row and len([r for r in rows if r[0] == row[0]]) > 1
-            else ""
-        )
+        mark = " (chosen)" if row[1] and chosen[row[0]] == row else ""
         print(
             f"| {row[0]} | {row[1]:g}{mark} | {numbers} "
             f"| {difference(row, datasets, 1)} | {difference(row, datasets, 3)} |"
