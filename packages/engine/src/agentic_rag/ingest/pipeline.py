@@ -78,7 +78,7 @@ class IngestPipeline:
 
         Raises:
             UnsupportedFormat: If no parser is registered for the file's extension.
-            UnreadableDocument: If the file is corrupt or password-protected.
+            UnreadableDocument: If the file is corrupt, password-protected or over a limit.
             ValueError: If the namespace is invalid.
             AgenticRagError: If a backend fails.
         """

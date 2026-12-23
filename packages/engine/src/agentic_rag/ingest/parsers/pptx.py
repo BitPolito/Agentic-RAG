@@ -1,6 +1,7 @@
 """PowerPoint parser. Needs the `office` extra."""
 
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pptx import Presentation
@@ -10,8 +11,9 @@ from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
 from pydantic import JsonValue
 
+from agentic_rag.config import ParsingConfig
 from agentic_rag.ingest.parsers._office import open_office_file, table_text
-from agentic_rag.ingest.parsers.base import UNASSIGNED_NAMESPACE
+from agentic_rag.ingest.parsers.base import UNASSIGNED_NAMESPACE, UnreadableDocument
 from agentic_rag.types import Block, BlockKind, Document
 
 _ALTERNATE_CONTENT = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
@@ -25,16 +27,26 @@ def _flatten(shapes: Iterable[BaseShape]) -> Iterator[BaseShape]:
             yield shape
 
 
+@dataclass(frozen=True)
 class PptxParser:
     """Extracts the title, body, tables and speaker notes of each slide."""
+
+    config: ParsingConfig = field(default_factory=ParsingConfig)
 
     def parse(self, path: Path) -> Document:
         """Parse a presentation. See `Parser.parse`."""
         blocks: list[Block] = []
         warnings: list[JsonValue] = []
 
-        with open_office_file(path) as file:
+        with open_office_file(path, self.config) as file:
             slides = Presentation(file).slides
+            if len(slides) > self.config.max_pages:
+                raise UnreadableDocument(
+                    f"{path.name}: the file has {len(slides)} slides, more than the "
+                    f"{self.config.max_pages} allowed"
+                )
+            if len({slide.part for slide in slides}) < len(slides):
+                raise UnreadableDocument(f"{path.name}: the file lists a slide more than once")
             for number, slide in enumerate(slides, start=1):
                 contents: list[tuple[BlockKind, str]] = []
                 title = slide.shapes.title
