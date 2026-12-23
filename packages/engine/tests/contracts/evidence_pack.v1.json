@@ -1,0 +1,245 @@
+{
+  "$defs": {
+    "BlockKind": {
+      "description": "Type of content a block or chunk holds.",
+      "enum": [
+        "heading",
+        "paragraph",
+        "table",
+        "formula",
+        "code",
+        "list",
+        "figure_caption"
+      ],
+      "title": "BlockKind",
+      "type": "string"
+    },
+    "CitationAnchor": {
+      "description": "Where a piece of evidence comes from.\n\nAttributes:\n    doc_name: Name of the source document.\n    citation_label: Location shown to the reader, such as \"p. 45\".\n    file_path: Source file. Only set on code evidence, like the fields after it.",
+      "properties": {
+        "doc_id": {
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "doc_name": {
+          "title": "Doc Name",
+          "type": "string"
+        },
+        "citation_label": {
+          "title": "Citation Label",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "slide": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Slide"
+        },
+        "chunk_id": {
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/BlockKind"
+        },
+        "file_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Path"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symbol"
+        },
+        "line_start": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Start"
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line End"
+        }
+      },
+      "required": [
+        "doc_id",
+        "doc_name",
+        "citation_label",
+        "chunk_id",
+        "kind"
+      ],
+      "title": "CitationAnchor",
+      "type": "object"
+    },
+    "EvidenceChunk": {
+      "description": "A retrieved passage with its scores and its citation.\n\nAttributes:\n    score: Vector similarity in [0, 1].\n    rerank_score: Cross-encoder score. 0.0 means the reranker did not run.",
+      "properties": {
+        "chunk_id": {
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "rerank_score": {
+          "default": 0.0,
+          "title": "Rerank Score",
+          "type": "number"
+        },
+        "anchor": {
+          "$ref": "#/$defs/CitationAnchor"
+        }
+      },
+      "required": [
+        "chunk_id",
+        "text",
+        "score",
+        "anchor"
+      ],
+      "title": "EvidenceChunk",
+      "type": "object"
+    }
+  },
+  "description": "Ranked evidence for one query.\n\nAttributes:\n    chunks: Selected chunks, deduplicated and in rank order.\n    total_candidates: Number of candidates before deduplication and reranking.\n    ordering: `ordering[i]` is the index `chunks[i]` had before ranking.\n    deduped_passages: Passages in rank order, ready to be used as LLM context.\n    truncated: True when the token budget cut the pack short.\n    sources: Unique document names, in rank order.",
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "query": {
+      "title": "Query",
+      "type": "string"
+    },
+    "task": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task"
+    },
+    "chunks": {
+      "items": {
+        "$ref": "#/$defs/EvidenceChunk"
+      },
+      "title": "Chunks",
+      "type": "array"
+    },
+    "total_candidates": {
+      "title": "Total Candidates",
+      "type": "integer"
+    },
+    "ordering": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Ordering",
+      "type": "array"
+    },
+    "deduped_passages": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Deduped Passages",
+      "type": "array"
+    },
+    "total_tokens_estimate": {
+      "default": 0,
+      "title": "Total Tokens Estimate",
+      "type": "integer"
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    },
+    "sources": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "query",
+    "chunks",
+    "total_candidates",
+    "ordering",
+    "deduped_passages"
+  ],
+  "title": "EvidencePack",
+  "type": "object"
+}
