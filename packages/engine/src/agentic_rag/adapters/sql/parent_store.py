@@ -83,10 +83,11 @@ class SqlParentStore:
                 yield connection
         except SQLAlchemyError as error:
             outage = isinstance(error, (OperationalError, InterfaceError, PoolTimeoutError))
-            # The message of SQLAlchemy also has the parameters, which are the texts.
+            # The error of SQLAlchemy also has the parameters, which are the texts. As a cause
+            # it would put them in the log.
             reason = error.orig if isinstance(error, DBAPIError) else error
             kind = BackendUnavailable if outage else AgenticRagError
-            raise kind(str(reason), backend="sql") from error
+            raise kind(str(reason), backend="sql") from reason
 
 
 def _document(namespace: Namespace, doc_id: str) -> Delete:
