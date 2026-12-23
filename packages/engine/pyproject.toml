@@ -13,6 +13,9 @@ dependencies = [
 [project.optional-dependencies]
 # pymupdf 2 bundles the pymupdf4llm module; the package of that name is an empty shim.
 pdf = ["pymupdf>=2.3"]
+# flashrank does not load a model with tokenizers 1.0, and does not exclude it itself.
+flashrank = ["flashrank>=0.2.10", "tokenizers<1"]
+cross-encoder = ["sentence-transformers>=6"]
 office = ["python-docx", "python-pptx"]
 testing = ["pytest>=9.2.0"]
 
