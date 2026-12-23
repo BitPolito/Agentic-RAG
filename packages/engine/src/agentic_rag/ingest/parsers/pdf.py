@@ -1,5 +1,6 @@
 """PDF parser. Needs the `pdf` extra."""
 
+import re
 from pathlib import Path
 
 import pymupdf
@@ -9,9 +10,26 @@ from pydantic import JsonValue
 from agentic_rag.ingest.parsers.base import UNASSIGNED_NAMESPACE, UnreadableDocument
 from agentic_rag.types import Block, BlockKind, Document
 
+_LINK_SCHEMES = ("http:", "https:", "mailto:")
+_ESCAPED = str.maketrans({"(": "%28", ")": "%29", "\n": "%0a"})  # as pymupdf4llm writes a link
+
+
+def _without_other_links(text: str, page: pymupdf.Page) -> str:
+    """Replace the links that do not lead to a web page or an email address with their text."""
+    for link in page.get_links():
+        uri = link.get("uri") or ""
+        if link["kind"] == pymupdf.LINK_URI and not uri.lower().startswith(_LINK_SCHEMES):
+            target = re.escape(f"]({uri.translate(_ESCAPED)})")
+            # The second form is for a text that has brackets itself.
+            text = re.sub(rf"\[([^\[\]]*){target}|{target}", lambda m: m[1] or "]", text)
+    return text
+
 
 class PdfParser:
-    """Extracts the text layer of a PDF as one Markdown block per page."""
+    """Extracts the text layer of a PDF as one Markdown block per page.
+
+    Links to web pages and email addresses are kept, and any other link becomes its text.
+    """
 
     def parse(self, path: Path) -> Document:
         """Parse a PDF. See `Parser.parse`."""
@@ -31,14 +49,18 @@ class PdfParser:
                 page_count = pdf.page_count
                 # OCR is on by default and depends on the engines installed on the machine.
                 pages = pymupdf4llm.to_markdown(pdf, page_chunks=True, use_ocr=False)
+                texts = [
+                    _without_other_links(page["text"], source).strip()
+                    for source, page in zip(pdf, pages, strict=True)
+                ]
             except Exception as error:  # MuPDF and its Python layers share no base class
                 raise UnreadableDocument(
                     f"{path.name}: the file is damaged and cannot be read ({type(error).__name__})"
                 ) from error
 
         blocks = []
-        for number, page in enumerate(pages, start=1):
-            if text := page["text"].strip():
+        for number, text in enumerate(texts, start=1):
+            if text:
                 blocks.append(Block(kind=BlockKind.PARAGRAPH, text=text, page=number))
             else:
                 warnings.append(f"page {number} has no extractable text")

@@ -103,3 +103,32 @@ def test_damaged_page_tree_raises_a_readable_error(tmp_path: Path, kids: bytes) 
 
     with pytest.raises(UnreadableDocument, match=r"^broken\.pdf: the file is "):
         PdfParser().parse(path)
+
+
+def test_only_links_to_web_pages_and_email_addresses_are_kept(tmp_path: Path) -> None:
+    targets = {
+        "Web page": "HTTPS://example.org/a",
+        "Email": "mailto:a@example.org",
+        "Program": "javascript:run(1)",
+        "[1] Data": "data:text/html,x",
+        "Local file": "app:/notes",
+    }
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    for number, (text, uri) in enumerate(targets.items()):
+        top = 72 + 60 * number
+        page.insert_text((72, top + 12), text)
+        area = pymupdf.Rect(72, top, 72 + pymupdf.get_text_length(text), top + 16)
+        page.insert_link({"kind": pymupdf.LINK_URI, "from": area, "uri": uri})
+    path = tmp_path / "links.pdf"
+    pdf.save(path)
+
+    (block,) = PdfParser().parse(path).blocks
+
+    assert "[Web page](HTTPS://example.org/a)" in block.text
+    assert "[Email](mailto:a@example.org)" in block.text
+    assert block.text.count("](") == 2
+    for text in ("Program", "[1] Data", "Local file"):
+        assert text in block.text
+    for word in ("run", "data:", "app:"):
+        assert word not in block.text
