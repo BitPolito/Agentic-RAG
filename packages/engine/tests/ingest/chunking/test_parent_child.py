@@ -182,11 +182,74 @@ def test_a_character_over_the_token_limit_is_an_error() -> None:
         chunk_document(document(words(30)), CharacterCounter(), ChunkingConfig(child_max_tokens=2))
 
 
-def test_short_text_is_dropped_with_a_warning_and_short_tables_are_kept() -> None:
-    result = chunk("Too short.", "| version | 4 |", "| v |", words(25))
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A nonce is used once.",
+        "UTXO: unspent output",
+        "\u54c8\u5e0c\u662f\u5355\u5411\u51fd\u6570",  # Chinese: a hash is a one-way function
+        "\u30cf\u30c3\u30b7\u30e5\u306f\u4e00\u65b9\u5411\u3067\u3059\u3002",  # Japanese
+        "\ube44\ud2b8\ucf54\uc778\uc740 \uc804\uc790 \ud654\ud3d0\ub2e4",  # Korean
+        "```\nprint(x)\n```",
+        "```\n$ ls\n```",
+        "$$K = kG$$",
+        "| version | 4 |",
+        "|\u54c8\u5e0c|\u5355\u5411\u51fd\u6570|",
+    ],
+)
+def test_short_content_is_one_chunk(text: str) -> None:
+    result = chunk(text)
 
-    assert [child.text for child in result.chunks] == ["| version | 4 |", words(25)]
-    assert result.warnings == ["dropped text that is too short to index (2): 'Too short.', '| v |'"]
+    assert [child.text for child in result.chunks] == [text]
+    assert [parent.text for parent in result.parents] == [text]
+    assert result.warnings == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12",
+        "- 12 -",
+        "xiv",
+        "3 / 20",
+        "Page 3 of 10",
+        "Pagina 3 di 10",
+        "\u7b2c 12 \u9875 \u5171 30 \u9875",  # Chinese: page 12 of 30
+        "\u7b2c12\u9875\u517130\u9875",
+        "8 | Chapter 1",
+        "03/05/2018 1:08pm",
+        "* * *",
+        "```\n2\n```",
+        "| v |",
+        "# A title that is long enough\n\n12",
+    ],
+)
+def test_page_numbers_and_other_noise_are_dropped_with_a_warning(text: str) -> None:
+    result = chunk(text, words(25))
+
+    assert [child.text for child in result.chunks] == [words(25)]
+    assert result.warnings == [f"dropped text that is too short to index (1): {text!r}"]
+
+
+def test_a_short_slide_keeps_its_title_and_number() -> None:
+    result = chunk(
+        Block(kind=BlockKind.HEADING, text="Nonce", level=2, slide=1),
+        Block(kind=BlockKind.PARAGRAPH, text="A number used once.", slide=1),
+        Block(kind=BlockKind.PARAGRAPH, text="1", slide=1),
+        Block(kind=BlockKind.HEADING, text="Thanks for listening to us", level=2, slide=2),
+        Block(kind=BlockKind.PARAGRAPH, text="2", slide=2),
+        Block(kind=BlockKind.HEADING, text="Only a title", level=2, slide=3),
+    )
+
+    assert [(child.text, child.section, child.slide) for child in result.chunks] == [
+        ("## Nonce\n\nA number used once.\n\n1", "Nonce", 1)
+    ]
+
+
+def test_a_long_table_of_numbers_is_content() -> None:
+    text = "\n".join(f"{n} {n * n}" for n in range(20))
+
+    assert [child.text for child in chunk(text).chunks] == [text]
 
 
 def test_the_short_end_of_a_long_text_is_not_dropped() -> None:

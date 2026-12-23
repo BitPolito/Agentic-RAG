@@ -294,7 +294,17 @@ def test_chunk_count_matches_academy_on_the_open_corpus(setup: Setup, name: str)
         embedder=HashEmbedder(max_tokens=ChunkingConfig().child_max_words),
     )
 
-    chunks = pipeline.ingest(path, "mastering-bitcoin", "mb3e").stats["chunks"]
-    print(f"{name}: {chunks} chunks, Academy {PARITY[name]['chunks']}")
+    result = pipeline.ingest(path, "mastering-bitcoin", "mb3e")
+    # Academy drops texts under 25 words, and tables under 4, that the engine indexes.
+    short = {
+        parent.id
+        for parent in result.parents
+        if len(parent.text.split()) < (4 if parent.text.startswith("|") else 25)
+    }
+    chunks = sum(chunk.parent_id not in short for chunk in result.chunks)
+    print(
+        f"{name}: {chunks} chunks, Academy {PARITY[name]['chunks']}, "
+        f"and {len(result.chunks) - chunks} from short texts"
+    )
 
     assert chunks == pytest.approx(PARITY[name]["chunks"], rel=0.02)
