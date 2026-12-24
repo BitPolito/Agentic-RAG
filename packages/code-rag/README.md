@@ -32,7 +32,7 @@ arag-code query "where do we give up on a slow server" --namespace my-repo --sem
 ```
 
 - The model is [gte-modernbert-base](https://huggingface.co/Alibaba-NLP/gte-modernbert-base), chosen in the comparison of #170. It is downloaded the first time and runs on this computer, so the code is not sent anywhere.
-- Without a GPU it embedded from 2.5 to 9 passages per second in that comparison, so the first `index` of a large repository can take hours. The next ones embed only the files that changed.
+- Without a GPU it embeds about 1.5 to 3 passages per second on most of the processors measured in #181, and up to 10 on some recent ones for servers. So the first `index` takes minutes for a small repository, and hours for a large one. The next ones embed only the files that changed.
 - The index is apart from the one by words. Give `--semantic` to both commands, and run `index` for each one that you use.
 - The comparison measured the model alone, on Python, JavaScript and TypeScript. On TypeScript it was not better than the search by words.
 - The search by words has a weight of 0.05 here. With that, the two searches together were better than each one alone in the mean of the three datasets (#183). To look for an exact name, the search without `--semantic` is the safer choice: such questions were not measured.
