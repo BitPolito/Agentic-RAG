@@ -8,7 +8,7 @@ This page is a one-page map of the repository. The full design is in [`docs/spec
 |---|---|---|---|
 | `packages/engine` | `agentic-rag` | `agentic_rag` | Domain-agnostic RAG engine: types, ports, pipelines, evidence pack, evaluation, adapters |
 | `packages/code-rag` | `agentic-rag-code` | `agentic_rag_code` | AST-aware code retrieval for Python and TypeScript, built on the engine's ports |
-| `services/qvac-worker` | none (Node 22) | none | QVAC SDK service used by the `qvac` adapter (ported in milestone E3) |
+| `services/qvac-worker` | none (Node 22) | none | Runs the models of the `qvac` adapter with the QVAC SDK (ADR-0013) |
 | `research/` | none | none | Benchmark runners, dataset builders, experiments and the technical report |
 
 ## Engine layers

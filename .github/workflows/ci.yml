@@ -179,9 +179,44 @@ jobs:
           packages/engine/tests/integration/test_real_models.py
           packages/code-rag/tests/test_cli.py
 
+  qvac-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/qvac-worker
+    env:
+      # MIT, 37 MB.
+      EMBEDDING_URL: https://huggingface.co/ChristianAzinn/gte-small-gguf/resolve/240acca7b64619cd22093a380dc266c4122d99b2/gte-small.Q8_0.gguf
+      # Apache-2.0, 430 MB. The same file as in local-models.
+      LLM_URL: https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q4_0.gguf
+      QVAC_EMBEDDING_MODEL: ${{ github.workspace }}/models/qvac/embedding.gguf
+      QVAC_LLM_MODEL: ${{ github.workspace }}/models/qvac/llm.gguf
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/qvac-worker/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: sudo apt-get install --yes --quiet libvulkan1 libatomic1
+      - id: models
+        uses: actions/cache@v6
+        with:
+          path: models/qvac
+          key: ${{ env.EMBEDDING_URL }}-${{ env.LLM_URL }}
+      - name: Download the models
+        if: steps.models.outputs.cache-hit != 'true'
+        run: >-
+          curl --fail --location --silent --show-error --create-dirs
+          "$EMBEDDING_URL" --output "$QVAC_EMBEDDING_MODEL" "$LLM_URL" --output "$QVAC_LLM_MODEL"
+      - run: npm test
+
   quality-gate:
     if: always()
-    needs: [lint, typecheck, import-contracts, test, install, local-models]
+    needs: [lint, typecheck, import-contracts, test, install, local-models, qvac-worker]
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every required job succeeded

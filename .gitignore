@@ -13,6 +13,9 @@ dist/
 coverage.xml
 htmlcov/
 
+# Node
+node_modules/
+
 # Documentation
 site/
 
