@@ -95,6 +95,10 @@ dependencies = [
 cli = [
     { name = "agentic-rag", extra = ["sql"] },
 ]
+semantic = [
+    { name = "agentic-rag", extra = ["cross-encoder", "sql", "vector"] },
+    { name = "torch" },
+]
 testing = [
     { name = "agentic-rag", extra = ["testing"] },
 ]
@@ -102,13 +106,15 @@ testing = [
 [package.metadata]
 requires-dist = [
     { name = "agentic-rag", editable = "packages/engine" },
+    { name = "agentic-rag", extras = ["cross-encoder", "sql", "vector"], marker = "extra == 'semantic'", editable = "packages/engine" },
     { name = "agentic-rag", extras = ["sql"], marker = "extra == 'cli'", editable = "packages/engine" },
     { name = "agentic-rag", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/engine" },
+    { name = "torch", marker = "extra == 'semantic'", specifier = ">=2.11" },
     { name = "tree-sitter", specifier = ">=0.27" },
     { name = "tree-sitter-python", specifier = ">=0.25" },
     { name = "tree-sitter-typescript", specifier = ">=0.23" },
 ]
-provides-extras = ["cli", "testing"]
+provides-extras = ["cli", "semantic", "testing"]
 
 [[package]]
 name = "agentic-rag-workspace"

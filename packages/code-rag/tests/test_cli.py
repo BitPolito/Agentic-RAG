@@ -1,7 +1,12 @@
+import os
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from types import ModuleType
 
 import pytest
+from agentic_rag.adapters.memory import HashEmbedder, WhitespaceTokenCounter
+from agentic_rag.types import Vector
 from agentic_rag_code import cli
 
 WORDS_ONLY = "dense search skipped: arag-code: this command searches by words only\n"
@@ -19,11 +24,11 @@ class Command:
         captured = self._capsys.readouterr()
         return code, captured.out, captured.err
 
-    def index(self) -> tuple[int, str, str]:
-        return self.run("index", str(self.repo), "--namespace", "demo")
+    def index(self, *options: str) -> tuple[int, str, str]:
+        return self.run("index", str(self.repo), "--namespace", "demo", *options)
 
-    def query(self, question: str) -> tuple[int, str, str]:
-        return self.run("query", question, "--namespace", "demo")
+    def query(self, question: str, *options: str) -> tuple[int, str, str]:
+        return self.run("query", question, "--namespace", "demo", *options)
 
 
 @pytest.fixture
@@ -150,3 +155,109 @@ def test_a_bad_namespace_is_refused(command: Command) -> None:
 def test_the_index_is_private(command: Command) -> None:
     command.index()
     assert command.index_dir.stat().st_mode & 0o077 == 0
+
+
+class FruitEmbedder(HashEmbedder):
+    """Knows that a banana is a tropical snack. It accepts few words and counts the passages."""
+
+    embedded = 0
+
+    def __init__(self, model_name: str) -> None:
+        super().__init__(dimension=2, max_tokens=50)
+
+    def count(self, text: str) -> int:
+        return WhitespaceTokenCounter().count(text)
+
+    def embed_passages(self, texts: Sequence[str]) -> list[Vector]:
+        FruitEmbedder.embedded += len(texts)
+        return super().embed_passages(texts)
+
+    def embed_query(self, text: str) -> Vector:
+        super().embed_query(text)  # refuses a long text
+        # The cosine of unlike texts is 0.8: those of real models are close to each other too.
+        return [1.0, 0.0] if "banana()" in text or "tropical" in text else [0.8, 0.6]
+
+
+@pytest.fixture
+def model(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = ModuleType("embedder")
+    module.SentenceTransformerEmbedder = FruitEmbedder  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "agentic_rag.adapters.local.embedder", module)
+    monkeypatch.setattr(FruitEmbedder, "embedded", 0)
+
+
+@pytest.mark.usefixtures("model")
+def test_semantic_finds_code_that_shares_no_word_with_the_question(command: Command) -> None:
+    assert command.index("--semantic")[2] == ""
+    code, out, err = command.query("tropical snack", "--semantic")
+    assert (code, err) == (0, "")
+    assert out.startswith("demo:b.py::banana  b.py:4-6\n")
+
+
+@pytest.mark.usefixtures("model")
+def test_a_shared_word_does_not_hide_the_meaning(command: Command) -> None:
+    command.index("--semantic")
+    out = command.query("import a tropical snack", "--semantic")[1]
+    assert out.startswith("demo:b.py::banana ")
+
+
+@pytest.mark.usefixtures("model")
+def test_semantic_embeds_only_what_changed_and_nothing_for_a_query(command: Command) -> None:
+    command.index("--semantic")
+    first = FruitEmbedder.embedded
+    (command.repo / "a.py").write_text("def apple():\n    return 1\n")
+    assert command.index("--semantic")[1].startswith("2 files (1 written, 0 removed)")
+    assert 0 < FruitEmbedder.embedded - first < first
+
+    before = FruitEmbedder.embedded
+    command.query("tropical snack", "--semantic")
+    assert FruitEmbedder.embedded == before
+
+
+@pytest.mark.usefixtures("model")
+def test_the_semantic_index_is_apart_from_the_one_of_words(command: Command) -> None:
+    command.index()
+    assert command.query("yellow", "--semantic")[::2] == (
+        1,
+        "arag-code: bm25: namespace 'demo' does not exist\n",
+    )
+
+    command.index("--semantic")
+    (command.repo / "b.py").unlink()
+    command.index()  # does not touch the other index
+    assert command.query("yellow")[1] == "nothing found\n"
+    assert "::banana" in command.query("yellow", "--semantic")[1]
+    command.index("--semantic")
+    assert "::banana" not in command.query("yellow", "--semantic")[1]
+
+
+@pytest.mark.usefixtures("model")
+def test_semantic_chunks_fit_in_the_model(command: Command) -> None:
+    (command.repo / "a.py").write_text("x = [\n" + "    1, 2, 3,\n" * 200 + "]\n")
+    code, out, _ = command.index("--semantic")
+    assert code == 0
+    assert "over 50 tokens" in out
+
+
+def test_semantic_without_its_extra_says_what_to_install(
+    command: Command, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "agentic_rag.adapters.local.embedder", None)
+    message = "arag-code: --semantic needs the `semantic` extra of agentic-rag-code\n"
+    assert command.index("--semantic") == (1, "", message)
+
+
+@pytest.mark.skipif("TEST_EMBEDDING_MODEL" not in os.environ, reason="needs a real model")
+def test_semantic_with_a_real_model(command: Command, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "MODEL", os.environ["TEST_EMBEDDING_MODEL"])
+    # No code that is left shares a word with the question.
+    (command.repo / "b.py").unlink()
+    (command.repo / "a.py").write_text(
+        "def fetch(url):\n    return urlopen(url).read()\n\n\n"
+        "def total(prices):\n    return sum(prices)\n"
+    )
+    assert command.index("--semantic")[0] == 0
+    code, out, err = command.query("download a web page", "--semantic")
+    assert code == 0
+    assert "skipped" not in err  # the library writes its progress there
+    assert out.startswith("demo:a.py::fetch ")

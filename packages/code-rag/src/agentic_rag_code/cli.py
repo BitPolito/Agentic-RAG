@@ -6,6 +6,7 @@ import time
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from pathlib import Path
+from typing import Protocol, TypeAlias
 
 from agentic_rag.adapters.lexical.json_index import JsonBM25Index
 from agentic_rag.adapters.memory import (
@@ -17,7 +18,7 @@ from agentic_rag.adapters.memory import (
 from agentic_rag.config import EngineConfig
 from agentic_rag.errors import AgenticRagError, IndexNotFound
 from agentic_rag.evidence.builder import EvidencePackBuilder
-from agentic_rag.ports import ParentStore
+from agentic_rag.ports import Embedder, ParentStore, TokenCounter, VectorStore
 from agentic_rag.types import Namespace, ScoredChunk, Vector
 from pydantic import TypeAdapter, ValidationError
 
@@ -29,8 +30,19 @@ from agentic_rag_code.tokenizer import tokenize_code
 
 _ABOUT = """Index the code of a repository and search it.
 
-The search is by words and by the graph of the code. Search by meaning is off, because there is
-no vector store yet that keeps its vectors when the command ends."""
+The search is by words and by the graph of the code. With --semantic it is also by meaning, with a
+model that runs on this computer. Its index is apart from the other one, so give the option to both
+commands."""
+
+# The best of those that the engine loads as they are, in the comparison of issue #170.
+MODEL = "Alibaba-NLP/gte-modernbert-base"
+
+
+class _Model(Embedder, TokenCounter, Protocol):
+    """An embedder that counts its own tokens."""
+
+
+_Dense: TypeAlias = tuple[_Model, VectorStore]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -56,13 +68,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             default=Path.home() / ".cache" / "arag-code",
             help="where the indexes are kept (default: %(default)s)",
         )
+        command.add_argument(
+            "--semantic",
+            action="store_true",
+            help=f"search by meaning too, with {MODEL}, downloaded the first time. Without a GPU "
+            "the first `index` can take minutes or hours. Needs the `semantic` extra",
+        )
     arguments = parser.parse_args(argv)
+    directory = arguments.index_dir
     try:
         config = EngineConfig()
+        dense = None
+        if arguments.semantic:
+            # The vectors of another model would not match, so each model has its own folder.
+            directory /= Path(MODEL).name
+            dense = _dense(directory)
         if arguments.command == "index":
-            _index(arguments.repo_path, arguments.namespace, arguments.index_dir, config)
+            _index(arguments.repo_path, arguments.namespace, directory, config, dense)
         else:
-            _query(arguments.question, arguments.namespace, arguments.index_dir, config)
+            _query(arguments.question, arguments.namespace, directory, config, dense)
     except AgenticRagError as error:
         return _fail(f"{error.backend}: {error}")
     except (OSError, ValueError) as error:
@@ -73,16 +97,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _index(root: Path, namespace: Namespace, directory: Path, config: EngineConfig) -> None:
+def _index(
+    root: Path, namespace: Namespace, directory: Path, config: EngineConfig, dense: _Dense | None
+) -> None:
     root = root.resolve(strict=True)
+    limit, unit = config.chunking.child_max_tokens, "words"
+    if dense:
+        limit, unit = min(limit, dense[0].max_tokens), "tokens"
     start = time.perf_counter()
     report = RepositoryIndexer(
         lexical_index=JsonBM25Index(directory / "lexical", tokenizer=tokenize_code),
         parent_store=_parent_store(directory),
         graph_store=SqliteCodeGraphStore(directory / "graph.db"),
-        token_counter=WhitespaceTokenCounter(),
-        max_tokens=config.chunking.child_max_tokens,
+        token_counter=dense[0] if dense else WhitespaceTokenCounter(),
+        max_tokens=limit,
         record=SqliteRecord(directory / f"{namespace}.files.db"),
+        dense=dense,
     ).index(root, namespace)
     seconds = time.perf_counter() - start
     for warning in report.warnings:
@@ -93,22 +123,32 @@ def _index(root: Path, namespace: Namespace, directory: Path, config: EngineConf
         f"in {seconds:.1f} s"
     )
     if report.cut:
-        limit = config.chunking.child_max_tokens
-        print(f"{report.cut} files have statements over {limit} words, cut into several chunks")
+        print(f"{report.cut} files have statements over {limit} {unit}, cut into several chunks")
 
 
-def _query(question: str, namespace: Namespace, directory: Path, config: EngineConfig) -> None:
+def _query(
+    question: str,
+    namespace: Namespace,
+    directory: Path,
+    config: EngineConfig,
+    dense: _Dense | None,
+) -> None:
+    embedder, vector_store = dense or (HashEmbedder(max_tokens=sys.maxsize), _NoVectors())
+    # Keeps the order of the search. To compare the results, a model would embed them again.
+    settings = {"mmr_lambda": 1.0}
+    if dense:
+        # With the weights for text, the two searches together are worse than MODEL alone (#183).
+        settings |= {"dense_weight": 0.95, "lexical_weight": 0.05}
     result = CodeRetriever(
-        embedder=HashEmbedder(max_tokens=sys.maxsize),
-        vector_store=_NoVectors(),
+        embedder=embedder,
+        vector_store=vector_store,
         lexical_index=JsonBM25Index(directory / "lexical", tokenizer=tokenize_code),
         reranker=PassthroughReranker(),
         parent_store=_parent_store(directory),
         evidence_builder=EvidencePackBuilder(
             WhitespaceTokenCounter(), code_anchor, config.evidence
         ),
-        # Without a model of meaning, the order of the search by words is the best one.
-        config=config.retrieval.model_copy(update={"mmr_lambda": 1.0}),
+        config=config.retrieval.model_copy(update=settings),
         graph=SqliteCodeGraphStore(directory / "graph.db"),
     ).retrieve(namespace, question)
     for warning in result.warnings:
@@ -121,6 +161,15 @@ def _query(question: str, namespace: Namespace, directory: Path, config: EngineC
     for chunk in result.pack.chunks:
         indent = "  " if chunk.chunk_id == chunk.anchor.symbol else ""
         print(_printable(f"{indent}{chunk.anchor.symbol}  {chunk.anchor.citation_label}"))
+
+
+def _dense(directory: Path) -> _Dense:
+    try:
+        from agentic_rag.adapters.local.embedder import SentenceTransformerEmbedder
+        from agentic_rag.adapters.vector.sqlite import SqliteVectorStore
+    except ImportError as error:
+        raise ValueError("--semantic needs the `semantic` extra of agentic-rag-code") from error
+    return SentenceTransformerEmbedder(MODEL), SqliteVectorStore(directory / "vectors.db")
 
 
 def _parent_store(directory: Path) -> ParentStore:
@@ -138,7 +187,7 @@ def _parent_store(directory: Path) -> ParentStore:
 
 
 class _NoVectors(InMemoryVectorStore):
-    """Takes the place of a vector store that keeps its vectors when the command ends."""
+    """Takes the place of the vector store in a search by words only."""
 
     def search(
         self,
