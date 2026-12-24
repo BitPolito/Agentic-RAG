@@ -250,6 +250,8 @@ def test_semantic_without_its_extra_says_what_to_install(
 @pytest.mark.skipif("TEST_EMBEDDING_MODEL" not in os.environ, reason="needs a real model")
 def test_semantic_with_a_real_model(command: Command, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "MODEL", os.environ["TEST_EMBEDDING_MODEL"])
+    # No code that is left shares a word with the question.
+    (command.repo / "b.py").unlink()
     (command.repo / "a.py").write_text(
         "def fetch(url):\n    return urlopen(url).read()\n\n\n"
         "def total(prices):\n    return sum(prices)\n"
