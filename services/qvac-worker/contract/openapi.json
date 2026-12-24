@@ -24,6 +24,7 @@
     "/v1/embed": {
       "post": {
         "summary": "Turn texts into vectors",
+        "description": "The request is dropped when the client disconnects.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EmbedRequest" } } }
@@ -40,7 +41,7 @@
     "/v1/generate": {
       "post": {
         "summary": "Generate an answer",
-        "description": "The model stops when the client disconnects.",
+        "description": "Errors found before the request is queued use the HTTP status: `invalid_request`, `body_too_large`, `llm_disabled`, `model_loading` and `model_failed`. Then the 200 is sent at once, and every later error is an `error` event. The model stops when the client disconnects.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GenerateRequest" } } }
@@ -58,7 +59,7 @@
   "components": {
     "responses": {
       "Error": {
-        "description": "The status is 400 for `invalid_request`, `text_too_long`, `unsupported_schema` and `context_overflow`, 404 for `not_found`, 413 for `body_too_large`, 503 for `llm_disabled`, `model_loading` and `model_failed`, 504 for `model_stalled` and 500 for `internal`.",
+        "description": "A body can have 8 MiB. The status is 400 for `invalid_request` and `text_too_long`, 404 for `not_found`, 413 for `body_too_large`, 503 for `llm_disabled`, `model_loading` and `model_failed`, and 500 for `internal`.",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
       }
     },
@@ -66,7 +67,6 @@
       "Health": {
         "type": "object",
         "properties": {
-          "status": { "enum": ["ready", "loading", "failed"] },
           "models": {
             "type": "object",
             "properties": {
@@ -76,7 +76,7 @@
             "required": ["embedding", "llm"]
           }
         },
-        "required": ["status", "models"]
+        "required": ["models"]
       },
       "EmbeddingModel": {
         "type": "object",
@@ -140,8 +140,9 @@
           },
           "temperature": { "type": "number", "minimum": 0, "default": 0.2 },
           "thinking": { "type": "boolean", "default": false, "description": "Let the model reason first. The reasoning is not sent. No effect with a schema." },
+          "max_output_tokens": { "type": "integer", "minimum": 1, "description": "Limit of the reasoning and the answer. Without it, the context is the limit." },
           "seed": { "type": "integer", "minimum": 0, "default": 0 },
-          "schema": { "type": "object", "description": "JSON Schema of the answer. Rules that the grammar does not support, such as `minimum` for a number, are ignored: validate the answer." }
+          "schema": { "type": "object", "description": "JSON Schema of the answer. Rules that the grammar does not support, such as `minimum` for a number, are ignored: validate the answer. The error is `unsupported_schema` when no grammar can be made, and `schema_dead_end` when the grammar allows nothing after the text already sent." }
         },
         "required": ["messages"],
         "additionalProperties": false
@@ -163,7 +164,7 @@
             "type": "object",
             "properties": {
               "type": { "const": "done" },
-              "stop_reason": { "enum": ["complete", "length"], "description": "`length` means that the answer was cut because the context is full." }
+              "stop_reason": { "enum": ["complete", "length"], "description": "`length` means that the answer was cut because it reached `max_output_tokens` or filled the context." }
             },
             "required": ["type", "stop_reason"]
           },
@@ -184,7 +185,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "`invalid_request`, `text_too_long`, `unsupported_schema`, `context_overflow`, `not_found`, `body_too_large`, `llm_disabled`, `model_loading`, `model_failed`, `model_stalled` or `internal`. Treat an unknown code as `internal`."
+            "description": "`invalid_request`, `text_too_long`, `unsupported_schema`, `schema_dead_end`, `context_overflow`, `not_found`, `body_too_large`, `llm_disabled`, `model_loading`, `model_failed`, `model_stalled` or `internal`. Treat an unknown code as `internal`."
           },
           "message": { "type": "string", "description": "For a developer, in English." }
         },
