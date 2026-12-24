@@ -9,7 +9,7 @@ dependencies = ["agentic-rag", "tree-sitter>=0.27", "tree-sitter-python>=0.25", 
 
 [project.optional-dependencies]
 cli = ["agentic-rag[sql]"]
-semantic = ["agentic-rag[cross-encoder,sql,vector]"]
+semantic = ["agentic-rag[cross-encoder,sql,vector]", "torch>=2.11"]
 testing = ["agentic-rag[testing]"]
 
 [project.scripts]
