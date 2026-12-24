@@ -122,6 +122,7 @@ jobs:
           check engine "agentic-rag[testing]" agentic_rag.testing.conformance
           check code-rag agentic-rag-code "agentic_rag_code.cli, agentic_rag_code.indexer, agentic_rag_code.retriever"
           check code-rag "agentic-rag-code[testing]" agentic_rag_code.testing.conformance
+          check code-rag "agentic-rag-code[semantic]" "$a.local.embedder, $a.sql.parent_store, $a.vector.sqlite, agentic_rag_code.cli"
           check code-rag "agentic-rag-code[cli]" agentic_rag_code.cli
           uv run arag-code index "$GITHUB_WORKSPACE/examples" --namespace examples --index-dir index
           uv run arag-code query "toy pipeline" --namespace examples --index-dir index
@@ -176,6 +177,7 @@ jobs:
         run: >-
           uv run pytest --no-cov packages/engine/tests/adapters/local
           packages/engine/tests/integration/test_real_models.py
+          packages/code-rag/tests/test_cli.py
 
   quality-gate:
     if: always()

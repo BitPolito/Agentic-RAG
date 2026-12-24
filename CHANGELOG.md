@@ -36,7 +36,7 @@ Nothing is released yet. This is what works on `main` today.
 
 **`agentic-rag-code`**
 
-- `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`).
+- `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`), or also by meaning with `--semantic` (extra `semantic`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
 - A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
 
