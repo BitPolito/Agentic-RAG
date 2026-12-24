@@ -20,3 +20,4 @@ Each ADR records one significant decision: its context, the decision itself, and
 | [0010](0010-code-chunks.md) | Line range and parent of a code chunk | Accepted |
 | [0011](0011-parsing-process.md) | Parsing in a separate process | Accepted |
 | [0012](0012-evidence-markers.md) | Evidence markers and the text of the passages | Accepted |
+| [0013](0013-qvac-http-contract.md) | The HTTP contract of the QVAC worker | Accepted |

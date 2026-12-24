@@ -2,6 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-16
+- Changed by: [ADR-0013](0013-qvac-http-contract.md), which takes the vector store out of the worker and of its adapter
 
 ## Context
 

@@ -118,7 +118,7 @@ agentic_rag/
 ├── agent/        # declarative tasks: system prompt, tools, retrieval policy
 ├── eval/         # golden-set format, Recall@K, Precision@K, MRR, nDCG, runner
 └── adapters/     # optional extras, each importable only if its extra is installed
-    ├── qvac/        # [qvac]  Embedder + VectorStore + LLM over the QVAC HTTP contract
+    ├── qvac/        # [qvac]  Embedder + LLM + TokenCounter over the QVAC HTTP contract
     ├── local/       # [local] sentence-transformers embeddings, llama.cpp LLM (GPU)
     ├── vector/      # [vector] VectorStore on SQLite and NumPy (ADR-0006)
     ├── lexical/     # BM25 with JSON persistence (no pickle), injectable tokenizer/synonyms
@@ -192,11 +192,7 @@ Progress and status are reported through callbacks or events. The application ma
 
 ### 5.5 QVAC worker
 
-The Node service is ported unchanged and then completed. The work covers:
-
-- a `DELETE` route for documents and workspaces;
-- a documented HTTP contract, an OpenAPI or JSON schema under `services/qvac-worker/contract/`;
-- indexing of every chunk type.
+The Node service embeds texts and generates answers. It does not store or search vectors (ADR-0013). Its HTTP contract is `services/qvac-worker/contract/openapi.json`.
 
 The `qvac` adapter is the only Python code that knows this contract.
 
