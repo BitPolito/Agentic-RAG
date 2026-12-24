@@ -4,6 +4,10 @@ name: Code embeddings benchmark
 # the benchmark.
 on:
   workflow_dispatch:
+    inputs:
+      fusion:
+        description: Measure only a model together with BM25
+        type: boolean
   pull_request:
     types: [labeled]
     paths: [research/benchmark/code_embeddings.py, .github/workflows/code-embeddings.yml]
@@ -13,7 +17,9 @@ permissions:
 
 jobs:
   measure:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'area/benchmark'
+    if: >-
+      github.event_name == 'workflow_dispatch' && !inputs.fusion
+      || github.event.label.name == 'area/benchmark'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -43,4 +49,36 @@ jobs:
           path: results
       - run: >-
           uv run research/benchmark/code_embeddings.py --table results/*/*.json
+          | tee -a "$GITHUB_STEP_SUMMARY"
+
+  fusion:
+    if: inputs.fusion
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [cosqa, javascript, typescript]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: >-
+          uv run research/benchmark/code_embeddings.py --dataset ${{ matrix.dataset }}
+          --model gte --fusion --out ${{ matrix.dataset }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fusion-${{ matrix.dataset }}
+          path: ${{ matrix.dataset }}.json
+
+  fusion-summary:
+    needs: fusion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - run: >-
+          uv run research/benchmark/fusion.py --table results/*/*.json
           | tee -a "$GITHUB_STEP_SUMMARY"
