@@ -248,5 +248,6 @@ def test_semantic_with_a_real_model(command: Command, monkeypatch: pytest.Monkey
     )
     assert command.index("--semantic")[0] == 0
     code, out, err = command.query("download a web page", "--semantic")
-    assert (code, err) == (0, "")
+    assert code == 0
+    assert "skipped" not in err  # the library writes its progress there
     assert out.startswith("demo:a.py::fetch ")
