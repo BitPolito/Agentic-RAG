@@ -275,7 +275,7 @@ Milestones carry no dates. Each one closes when its exit criteria are met.
 - Types: feat, fix, refactor, docs, test, chore, perf, research.
 - To merge a branch:
   1. Open a pull request against `main` with `Closes #n`.
-  2. Wait for a green `quality-gate` and one approval.
+  2. Wait for a green `quality-gate`, a recorded review and the go-ahead of the lead maintainer.
   3. Merge with a merge commit (`gh pr merge --merge --delete-branch`).
   4. The branch is deleted.
 - Soft limit of about 400 changed lines per PR. Open drafts early.

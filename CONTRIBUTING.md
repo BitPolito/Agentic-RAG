@@ -98,7 +98,7 @@ Refs #18
 5. **Include eval results for retrieval changes.** If the PR changes retrieval behaviour (ingestion, chunking, search, fusion, reranking or the evidence pack), paste the `arag-eval` SUMMARY block from before and after the change.
 6. **Request review.** A review is requested automatically from `@BitPolito/ai-ml` (see `CODEOWNERS`). Move the issue to **In review**.
 7. **Address feedback with new commits.** Do not force-push a branch that is under review.
-8. **Merge.** A pull request is merged when `quality-gate` is green and it has at least one approval. Always merge with a merge commit, never squash or rebase, and delete the branch:
+8. **Merge.** A pull request is merged when `quality-gate` is green, a review is recorded on it and the lead maintainer (@lucaosti) has given the go-ahead. For now an approval on GitHub is not required. Always merge with a merge commit, never squash or rebase, and delete the branch:
 
    ```bash
    gh pr merge <number> --merge --delete-branch
