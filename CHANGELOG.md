@@ -31,6 +31,10 @@ Nothing is released yet. This is what works on `main` today.
   | `Reranker` | `CrossEncoderReranker` | `cross-encoder` |
   | `Embedder` and `TokenCounter` | `SentenceTransformerEmbedder` | `local` |
   | `LLM` | `LlamaCppLLM` | `local` |
+  | `Embedder` and `TokenCounter` | `QvacEmbedder` | `qvac` |
+  | `LLM` | `QvacLLM` | `qvac` |
+
+- `services/qvac-worker`, the local service that runs the models of the `qvac` adapters.
 
 - A format for golden sets, and its loader (`load_golden`).
 

@@ -26,6 +26,18 @@ The first start downloads the models: about 670 MB for the embeddings and 2.5 GB
 | `QVAC_LLM_CONTEXT` | `8192` | Room for the messages, the reasoning and the answer, in tokens |
 | `QVAC_STALL_SECONDS` | `600` | How long the model may be silent before the answer fails. It has to cover the reading of the longest prompt. |
 
+## Use it from the engine
+
+Install `agentic-rag[qvac]`. The tokenizer must be the one of the embedding model.
+
+```python
+from agentic_rag.adapters.qvac.embedder import QvacEmbedder
+from agentic_rag.adapters.qvac.llm import QvacLLM
+
+embedder = QvacEmbedder("http://127.0.0.1:3001", "thenlper/gte-large")  # also the TokenCounter
+llm = QvacLLM("http://127.0.0.1:3001")
+```
+
 ## Test it
 
 ```bash
