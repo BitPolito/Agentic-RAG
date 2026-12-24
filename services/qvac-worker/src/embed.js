@@ -1,16 +1,28 @@
-/** Embeds the texts of one request. Aborting the signal cancels them. */
+/** Embeds one request at a time: the SDK refuses a batch while another one runs. */
 import { WorkerError } from "./errors.js";
+import { createLane } from "./lane.js";
 
-export async function embed(sdk, modelId, texts, signal) {
-  const run = sdk.embedBatch({ modelId, inputs: texts });
-  const stop = () => sdk.cancel({ requestId: run.requestId }).catch(() => {});
-  signal.addEventListener("abort", stop);
-  try {
-    return (await run).embedding;
-  } catch (error) {
-    if (error.message.includes("context overflow")) throw new WorkerError("text_too_long", error.message);
-    throw error;
-  } finally {
-    signal.removeEventListener("abort", stop);
-  }
+/** Returns a function that embeds texts. Aborting the signal cancels them. */
+export function createEmbed(sdk, models, stallMs) {
+  const enter = createLane();
+
+  return async function embed(texts, signal) {
+    const leave = await enter(signal);
+    let timer;
+    let stop;
+    try {
+      const run = sdk.embedBatch({ modelId: models.id("embedding"), inputs: texts });
+      timer = setTimeout(() => models.restart(), stallMs); // this also ends the run
+      stop = () => sdk.cancel({ requestId: run.requestId }).catch(() => {});
+      signal.addEventListener("abort", stop);
+      return (await run).embedding;
+    } catch (error) {
+      if (error.message.includes("context overflow")) throw new WorkerError("text_too_long", error.message);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      leave();
+    }
+  };
 }

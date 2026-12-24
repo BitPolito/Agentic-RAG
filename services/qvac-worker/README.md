@@ -24,7 +24,7 @@ The first start downloads the models: about 670 MB for the embeddings and 2.5 GB
 | `QVAC_LLM_MODEL` | Qwen3-4B in 4 bits | Path or HTTPS address of a GGUF file. Its marks must have the form `<\|name\|>`. |
 | `QVAC_LLM_ENABLED` | `true` | `false` runs only the embeddings |
 | `QVAC_LLM_CONTEXT` | `8192` | Room for the messages, the reasoning and the answer, in tokens |
-| `QVAC_STALL_SECONDS` | `600` | How long the model may be silent before the answer fails. It has to cover the reading of the longest prompt. |
+| `QVAC_STALL_SECONDS` | `600` | How long a model may be silent before its request fails and the worker restarts the runtime. It has to cover the reading of the longest prompt. |
 
 ## Use it from the engine
 

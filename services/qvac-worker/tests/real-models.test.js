@@ -69,6 +69,17 @@ describe("with real models", { skip: !(QVAC_EMBEDDING_MODEL && QVAC_LLM_MODEL), 
     assert.equal(check("ErrorResponse", await refused.json()).error.code, "text_too_long");
   });
 
+  it("embeds for many clients at once, also right after one leaves", async () => {
+    const texts = Array(32).fill("A private key signs transactions. ".repeat(20));
+    const left = new AbortController();
+    const abandoned = post("/v1/embed", { texts }, left.signal).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    left.abort();
+    await abandoned;
+    const answers = await Promise.all(["a", "b", "c", "d"].map((text) => post("/v1/embed", { texts: [text] })));
+    assert.deepEqual(answers.map(({ status }) => status), [200, 200, 200, 200]);
+  });
+
   it("answers, reasons without showing it, and stops at the limit", async () => {
     assert.deepEqual((await say("Say hello.")).last, { type: "done", stop_reason: "complete" });
     const reasoned = await say("What is 3+4?", { thinking: true });
@@ -81,6 +92,9 @@ describe("with real models", { skip: !(QVAC_EMBEDDING_MODEL && QVAC_LLM_MODEL), 
     const { text } = await say("How old is a child in primary school?", { schema: answer({ type: "integer", minimum: 6, maximum: 11 }) });
     assert.ok(Number.isInteger(JSON.parse(text).answer));
     assert.equal((await say("Hi", { schema: answer({ type: "banana" }) })).last.error.code, "unsupported_schema");
+    let deep = { type: "string" };
+    for (let i = 0; i < 2000; i++) deep = { type: "array", items: deep };
+    assert.equal((await say("Hi", { schema: answer(deep) })).last.error.code, "unsupported_schema");
     const stuck = await say("Hi", { schema: answer({ type: "integer", minimum: 1, maximum: 0 }) });
     assert.equal(stuck.last.error.code, "schema_dead_end");
     assert.match(stuck.text, /answer/);

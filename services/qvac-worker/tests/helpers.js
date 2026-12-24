@@ -10,14 +10,19 @@ const realSetTimeout = setTimeout;
 /** Lets the HTTP round trips and promise chains in progress finish. */
 export const settle = () => new Promise((resolve) => realSetTimeout(resolve, 30));
 
-/** Follows the SDK: cancel() ends the run, and the events end with completionDone or an error. */
+/**
+ * Follows the SDK: cancel() ends the run, the events end with completionDone or an error, a second
+ * batch of embeddings is refused, and close() ends the runtime with everything in it.
+ */
 export class FakeSdk {
   runs = [];
   embedded = [];
   loads = [];
   cancelled = [];
   embedError = null;
-  modelLost = false;
+  closed = 0;
+  /** The models that the runtime still has, by id. */
+  alive = new Set();
   cancelWorks = true;
   /** Set to true to settle each load from the test. */
   slowLoads = false;
@@ -26,11 +31,11 @@ export class FakeSdk {
     const load = Promise.withResolvers();
     this.loads.push({ params, ...load });
     if (!this.slowLoads) load.resolve(`${params.modelType}-${this.loads.length}`);
-    return load.promise;
+    return load.promise.then((id) => { this.alive.add(id); return id; });
   }
 
-  async getLoadedModelInfo() {
-    if (this.modelLost) throw new Error("no such model");
+  async getLoadedModelInfo({ modelId }) {
+    if (!this.alive.has(modelId)) throw new Error("no such model");
     return {};
   }
 
@@ -38,12 +43,17 @@ export class FakeSdk {
     return { embedding: [1, 0], stats: { ctxSize: 512 } };
   }
 
-  embedBatch({ inputs }) {
+  embedBatch({ modelId, inputs }) {
+    if (this.batch) return Promise.reject(new Error("the model is busy"));
+    if (!this.alive.has(modelId)) return Promise.reject(new Error("no such model"));
     this.embedded.push(inputs);
+    const requestId = `embed-${this.embedded.length}`;
+    const stopped = Promise.withResolvers();
+    this.batch = { requestId, fail: stopped.reject };
     const result = this.embedError
       ? Promise.reject(this.embedError)
-      : (this.embedGate ?? Promise.resolve()).then(() => ({ embedding: inputs.map((text) => [text.length, 0.5]) }));
-    return Object.assign(result, { requestId: `embed-${this.embedded.length}` });
+      : Promise.race([stopped.promise, this.embedGate]).then(() => ({ embedding: inputs.map((text) => [text.length, 0.5]) }));
+    return Object.assign(result.finally(() => (this.batch = null)), { requestId });
   }
 
   completion(params) {
@@ -77,7 +87,17 @@ export class FakeSdk {
   async cancel({ requestId }) {
     this.cancelled.push(requestId);
     if (!this.cancelWorks) return new Promise(() => {}); // a hung runtime never replies
-    this.runs.find((run) => run.requestId === requestId)?.fail(new Error("cancelled"));
+    [...this.runs, this.batch].find((run) => run?.requestId === requestId)?.fail(new Error("cancelled"));
+  }
+
+  crash() {
+    this.alive.clear();
+    this.batch?.fail(new Error("the runtime ended"));
+  }
+
+  async close() {
+    this.closed++;
+    this.crash();
   }
 }
 
