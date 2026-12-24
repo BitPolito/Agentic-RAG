@@ -134,6 +134,11 @@ def _query(
     dense: _Dense | None,
 ) -> None:
     embedder, vector_store = dense or (HashEmbedder(max_tokens=sys.maxsize), _NoVectors())
+    # Keeps the order of the search. To compare the results, a model would embed them again.
+    settings = {"mmr_lambda": 1.0}
+    if dense:
+        # With the weights for text, the two searches together are worse than MODEL alone (#183).
+        settings |= {"dense_weight": 0.95, "lexical_weight": 0.05}
     result = CodeRetriever(
         embedder=embedder,
         vector_store=vector_store,
@@ -143,8 +148,7 @@ def _query(
         evidence_builder=EvidencePackBuilder(
             WhitespaceTokenCounter(), code_anchor, config.evidence
         ),
-        # Keeps the order of the search. To compare the results, a model would embed them again.
-        config=config.retrieval.model_copy(update={"mmr_lambda": 1.0}),
+        config=config.retrieval.model_copy(update=settings),
         graph=SqliteCodeGraphStore(directory / "graph.db"),
     ).retrieve(namespace, question)
     for warning in result.warnings:

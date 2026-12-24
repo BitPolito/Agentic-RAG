@@ -174,7 +174,8 @@ class FruitEmbedder(HashEmbedder):
 
     def embed_query(self, text: str) -> Vector:
         super().embed_query(text)  # refuses a long text
-        return [1.0, 0.0] if "banana()" in text or "tropical" in text else [0.0, 1.0]
+        # The cosine of unlike texts is 0.8: those of real models are close to each other too.
+        return [1.0, 0.0] if "banana()" in text or "tropical" in text else [0.8, 0.6]
 
 
 @pytest.fixture
@@ -191,6 +192,13 @@ def test_semantic_finds_code_that_shares_no_word_with_the_question(command: Comm
     code, out, err = command.query("tropical snack", "--semantic")
     assert (code, err) == (0, "")
     assert out.startswith("demo:b.py::banana  b.py:4-6\n")
+
+
+@pytest.mark.usefixtures("model")
+def test_a_shared_word_does_not_hide_the_meaning(command: Command) -> None:
+    command.index("--semantic")
+    out = command.query("import a tropical snack", "--semantic")[1]
+    assert out.startswith("demo:b.py::banana ")
 
 
 @pytest.mark.usefixtures("model")
