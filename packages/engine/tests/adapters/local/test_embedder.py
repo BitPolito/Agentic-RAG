@@ -128,3 +128,18 @@ def test_a_failure_while_embedding_does_not_block_the_next_call() -> None:
         embedder.embed_query(TEXT)
     hook.remove()
     assert embedder.embed_query(TEXT)
+
+
+@pytest.mark.skipif(
+    torch.cuda.is_available() or torch.backends.mps.is_available(), reason="needs a CPU alone"
+)
+def test_a_model_published_in_16_bits_is_computed_in_32_on_a_cpu(
+    model: SentenceTransformerEmbedder, tmp_path: Path
+) -> None:
+    SentenceTransformer(str(MODEL)).half().save(str(tmp_path))
+    assert SentenceTransformer(str(tmp_path)).dtype == torch.float16
+
+    embedder = SentenceTransformerEmbedder(str(tmp_path))
+
+    assert embedder._model.dtype == torch.float32
+    assert embedder.embed_query(TEXT) == close(model.embed_query(TEXT))
