@@ -25,3 +25,10 @@ uv run research/benchmark/fusion.py --table *.json
 uv run research/benchmark/code_embeddings.py --dataset cosqa --model arctic --out cosqa-arctic.json
 uv run research/benchmark/code_embeddings.py --table *.json
 ```
+
+With `--fusion` it measures a model and BM25 together, in the ways of `fusion.py`, for issue #183:
+
+```bash
+uv run research/benchmark/code_embeddings.py --dataset cosqa --model gte --fusion --out cosqa.json
+uv run research/benchmark/fusion.py --table *.json
+```

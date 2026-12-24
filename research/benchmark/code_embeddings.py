@@ -28,6 +28,9 @@ Run one part, which downloads its dataset and its model, or print the tables of 
     uv run research/benchmark/code_embeddings.py --dataset cosqa --model arctic --out part.json
     uv run research/benchmark/code_embeddings.py --table part.json ...
 
+With --fusion a part measures the ways of `fusion.py` to put the model and BM25 together, for issue
+183, and `fusion.py --table` prints the tables.
+
 The embedder and the BM25 index are those of the engine, the tokenizer of BM25 is `tokenize_code`.
 The dense search is exact, and every model runs in 32 bits. A model reads at most the first 512
 tokens of a passage, BM25 reads all.
@@ -50,7 +53,7 @@ import json
 import resource
 import shutil
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -59,12 +62,13 @@ from urllib.request import urlopen
 from zlib import crc32
 
 import numpy as np
-from agentic_rag.adapters.lexical.bm25 import BM25Index
+from agentic_rag.adapters.lexical.bm25 import BM25Index, count_words
 from agentic_rag.adapters.local.embedder import SentenceTransformerEmbedder
-from agentic_rag.types import BlockKind, Chunk
+from agentic_rag.types import BlockKind, Chunk, ScoredChunk
 from agentic_rag_code.tokenizer import tokenize_code
 from datasets import load_dataset
-from fusion import METRICS, K, check, measure, normalise
+from fusion import METRICS, K, check, measure, normalise, possible
+from fusion import rankings as fusions
 from huggingface_hub import snapshot_download
 
 COSQA = (
@@ -195,7 +199,37 @@ def prepare(folder: str, copy: str) -> None:
         path.write_text(json.dumps(settings))
 
 
-def run(dataset: str, model: str) -> dict[str, Any]:
+def fused(
+    dataset: str,
+    chunks: Sequence[Chunk],
+    index: BM25Index,
+    answers: dict[str, set[str]],
+    cosines: Any,
+) -> dict[str, Any]:
+    """Measure every way to put the two searches together, in the format of `fusion.py`."""
+    holders = Counter(word for _, counts in count_words(chunks, tokenize_code) for word in counts)
+    results: dict[tuple[str, float], list[list[float]]] = defaultdict(list)
+    spreads = []
+    for (question, found), scores in zip(answers.items(), cosines, strict=True):
+        best = np.argsort(-scores, kind="stable")[:K]
+        dense = [ScoredChunk(chunks[place], float(scores[place])) for place in best]
+        spreads.append(dense[0].score - dense[-1].score)
+        lexical = index.search(dataset, question, K)
+        most = possible(tokenize_code(question), holders, len(chunks))
+        for row, hits in fusions(dense, [("", lexical, most)]):
+            results[row].append(measure([hit.chunk.text for hit in hits], found))
+    return {
+        "spread": float(np.median(spreads)),
+        # The half on which the settings are chosen.
+        "chosen_on": [crc32(question.encode()) % 2 == 0 for question in answers],
+        "results": [
+            {"option": option, "setting": setting, "values": np.round(values, 4).tolist()}
+            for (option, setting), values in results.items()
+        ],
+    }
+
+
+def run(dataset: str, model: str, fusion: bool) -> dict[str, Any]:
     """Measure one model, or BM25, on every question of a dataset."""
     passages, answers = load(dataset)
     print(f"{len(passages)} passages, {len(answers)} questions", flush=True)
@@ -206,7 +240,7 @@ def run(dataset: str, model: str) -> dict[str, Any]:
         # A question that stands in its answer word for word needs no search by meaning.
         "copied": np.mean([any(q in text for text in found) for q, found in answers.items()]),
     }
-    if model == "bm25":
+    if model == "bm25" or fusion:
         index = BM25Index(tokenizer=tokenize_code)
         chunks = [
             Chunk(
@@ -223,6 +257,7 @@ def run(dataset: str, model: str) -> dict[str, Any]:
         start = time.perf_counter()
         index.replace(dataset, dataset, chunks)
         part["seconds"] = time.perf_counter() - start
+    if model == "bm25":
         rankings = [
             [hit.chunk.text for hit in index.search(dataset, question, K)] for question in answers
         ]
@@ -248,6 +283,8 @@ def run(dataset: str, model: str) -> dict[str, Any]:
         start = time.perf_counter()
         queries = normalise([embedder.embed_query(question) for question in answers])
         part["query_seconds"] = (time.perf_counter() - start) / len(answers)
+        if fusion:
+            return part | fused(dataset, chunks, index, answers, queries @ vectors.T)
         rankings = [
             [passages[place] for place in np.argsort(-(vectors @ query), kind="stable")[:K]]
             for query in queries
@@ -346,6 +383,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dataset", choices=DATASETS)
     parser.add_argument("--model", choices=[*MODELS, "bm25"])
+    parser.add_argument("--fusion", action="store_true")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--table", type=Path, nargs="+")
     arguments = parser.parse_args()
@@ -354,6 +392,7 @@ if __name__ == "__main__":
     if arguments.table:
         table(arguments.table)
     elif arguments.dataset and arguments.model and arguments.out:
-        arguments.out.write_text(json.dumps(run(arguments.dataset, arguments.model)))
+        part = run(arguments.dataset, arguments.model, arguments.fusion)
+        arguments.out.write_text(json.dumps(part))
     else:
         parser.error("give --dataset, --model and --out, or --table")
