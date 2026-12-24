@@ -1,0 +1,43 @@
+name: Temporary, 16 against 32 bits
+on:
+  push:
+    branches: [fix/181-cpu-32-bits]
+jobs:
+  measure:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        n: [1, 2, 3, 4, 5, 6]
+        exclude:
+          - { os: ubuntu-24.04-arm, n: 3 }
+          - { os: ubuntu-24.04-arm, n: 4 }
+          - { os: ubuntu-24.04-arm, n: 5 }
+          - { os: ubuntu-24.04-arm, n: 6 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          cat > measure.py <<'PY'
+          import pathlib, platform, time
+          import torch
+          from sentence_transformers import SentenceTransformer
+          cpu = next((l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), platform.machine())
+          flags = next((l for l in open("/proc/cpuinfo") if l.startswith(("flags", "Features"))), "").split()
+          print("MEASURE cpu", cpu, "|", torch.backends.cpu.get_cpu_capability(), "|", [f for f in flags if f in ("avx2", "avx512f", "avx512_fp16", "amx_fp16", "amx_bf16", "avx512_bf16", "asimdhp", "fphp")])
+          for name in ("_is_mkldnn_fp16_supported", "_is_mkldnn_bf16_supported"):
+              try: print("MEASURE", name, getattr(torch.ops.mkldnn, name)())
+              except Exception as error: print("MEASURE", name, type(error).__name__)
+          text = pathlib.Path("packages/code-rag/src/agentic_rag_code/graph.py").read_text()
+          texts = [text[i * 800 : i * 800 + 1200] for i in range(12)]
+          model = SentenceTransformer("Alibaba-NLP/gte-modernbert-base", revision="e7f32e3c00f91d699e8c43b53106206bcc72bb22", device="cpu")
+          for bits in (16, 32, 16, 32):
+              model = model.half() if bits == 16 else model.float()
+              model.encode(texts[:1])
+              start = time.perf_counter()
+              model.encode(texts)
+              print(f"MEASURE {bits} bits: {len(texts) / (time.perf_counter() - start):.2f} passages/s", flush=True)
+          PY
+          uv run --no-project --with "sentence-transformers==6.3.0" --with "torch==2.16.0" --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python measure.py
