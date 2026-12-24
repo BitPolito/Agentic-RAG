@@ -176,24 +176,6 @@ jobs:
         run: >-
           uv run pytest --no-cov packages/engine/tests/adapters/local
           packages/engine/tests/integration/test_real_models.py
-      - name: Temporary, 16 against 32 bits on one machine
-        if: always()
-        run: |
-          uv run hf download Alibaba-NLP/gte-modernbert-base --revision e7f32e3c00f91d699e8c43b53106206bcc72bb22 --local-dir gte --exclude "onnx/*" > /dev/null
-          uv run python - <<'PY'
-          import pathlib, time
-          from sentence_transformers import SentenceTransformer
-          print([l for l in open("/proc/cpuinfo") if "model name" in l][0].strip())
-          text = pathlib.Path("packages/code-rag/src/agentic_rag_code/graph.py").read_text()
-          texts = [text[i * 800 : i * 800 + 1200] for i in range(16)]
-          for bits in (16, 32, 16, 32):
-              model = SentenceTransformer("gte")
-              model = model.half() if bits == 16 else model.float()
-              model.encode(texts[:1])
-              start = time.perf_counter()
-              model.encode(texts)
-              print(f"MEASURE {bits} bits: {len(texts) / (time.perf_counter() - start):.2f} passages/s", flush=True)
-          PY
 
   quality-gate:
     if: always()
