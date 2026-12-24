@@ -18,6 +18,8 @@ flashrank = ["flashrank>=0.2.10", "tokenizers<1"]
 cross-encoder = ["sentence-transformers>=6"]
 local = ["jsonschema>=4.26", "llama-cpp-python>=0.3.38", "sentence-transformers>=6", "torch>=2.11"]
 office = ["python-docx", "python-pptx"]
+# tokenizers 1.0 removes the methods used here.
+qvac = ["httpx>=0.28", "jsonschema>=4.26", "tokenizers<1"]
 redis = ["redis>=8"]
 sql = ["sqlalchemy>=2.0"]
 testing = ["pytest>=9.2.0"]

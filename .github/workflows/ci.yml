@@ -120,6 +120,7 @@ jobs:
           check engine "agentic-rag[cross-encoder]" $a.rerank.cross_encoder
           check engine "agentic-rag[local]" "$a.local.embedder, $a.local.llm"
           check engine "agentic-rag[testing]" agentic_rag.testing.conformance
+          check engine "agentic-rag[qvac]" "$a.qvac.embedder, $a.qvac.llm"
           check code-rag agentic-rag-code "agentic_rag_code.cli, agentic_rag_code.indexer, agentic_rag_code.retriever"
           check code-rag "agentic-rag-code[testing]" agentic_rag_code.testing.conformance
           check code-rag "agentic-rag-code[semantic]" "$a.local.embedder, $a.sql.parent_store, $a.vector.sqlite, agentic_rag_code.cli"
@@ -190,8 +191,11 @@ jobs:
       EMBEDDING_URL: https://huggingface.co/ChristianAzinn/gte-small-gguf/resolve/240acca7b64619cd22093a380dc266c4122d99b2/gte-small.Q8_0.gguf
       # Apache-2.0, 430 MB. The same file as in local-models.
       LLM_URL: https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q4_0.gguf
+      TOKENIZER_URL: https://huggingface.co/thenlper/gte-small/resolve/17e1f347d17fe144873b1201da91788898c639cd/tokenizer.json
       QVAC_EMBEDDING_MODEL: ${{ github.workspace }}/models/qvac/embedding.gguf
       QVAC_LLM_MODEL: ${{ github.workspace }}/models/qvac/llm.gguf
+      TEST_QVAC_TOKENIZER: ${{ github.workspace }}/models/qvac/tokenizer.json
+      TEST_QVAC_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -206,13 +210,24 @@ jobs:
         uses: actions/cache@v6
         with:
           path: models/qvac
-          key: ${{ env.EMBEDDING_URL }}-${{ env.LLM_URL }}
+          key: ${{ env.EMBEDDING_URL }}-${{ env.LLM_URL }}-${{ env.TOKENIZER_URL }}
       - name: Download the models
         if: steps.models.outputs.cache-hit != 'true'
         run: >-
           curl --fail --location --silent --show-error --create-dirs
           "$EMBEDDING_URL" --output "$QVAC_EMBEDDING_MODEL" "$LLM_URL" --output "$QVAC_LLM_MODEL"
+          "$TOKENIZER_URL" --output "$TEST_QVAC_TOKENIZER"
       - run: npm test
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+        working-directory: .
+      - name: The adapter on the real worker
+        run: |
+          node src/main.js &
+          curl --silent --show-error --fail --retry 60 --retry-delay 2 --retry-all-errors "$TEST_QVAC_URL/health"
+          cd "$GITHUB_WORKSPACE" && uv run pytest --no-cov packages/engine/tests/integration/test_qvac_worker.py
 
   quality-gate:
     if: always()

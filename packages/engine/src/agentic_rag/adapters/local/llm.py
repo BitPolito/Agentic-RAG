@@ -14,17 +14,11 @@ from typing import Any
 from uuid import uuid4
 
 import llama_cpp
-from jsonschema import SchemaError
-from jsonschema.validators import validator_for
 from llama_cpp.llama_chat_format import Jinja2ChatFormatter
 
+from agentic_rag.adapters._structured import generate_object, schema_validator
 from agentic_rag.adapters.local.reasoning import OPEN, without_reasoning
-from agentic_rag.errors import (
-    AgenticRagError,
-    BackendUnavailable,
-    ConfigError,
-    StructuredGenerationError,
-)
+from agentic_rag.errors import AgenticRagError, BackendUnavailable, ConfigError
 from agentic_rag.types import GenerationOptions, Message
 
 BACKEND = "llama.cpp"
@@ -125,37 +119,16 @@ class LlamaCppLLM:
             StructuredGenerationError: If no answer was valid after the corrections.
             AgenticRagError: If llama.cpp does not support the schema, or as in `generate`.
         """
-        schema = dict(schema)
-        validator = validator_for(schema)
-        try:
-            validator.check_schema(schema)
-        except SchemaError as error:
-            raise ValueError(f"invalid JSON Schema: {error.message}") from error
-        grammar = self._grammar(schema)
-        conversation = list(messages)
-        for _ in range(1 + self._json_corrections):
-            raw = ""
-            try:
-                for piece in self._complete(conversation, options, grammar):
-                    raw += piece
-            except _CutShort as error:
-                # The same conversation with this answer added has even less room.
-                raise StructuredGenerationError(
-                    str(error), backend=BACKEND, errors=[str(error)], raw=raw
-                ) from error
-            answer = json.loads(raw)
-            # The grammar ignores rules such as `minimum`.
-            errors = [f"{e.json_path}: {e.message}" for e in validator(schema).iter_errors(answer)]
-            if not isinstance(answer, dict):
-                errors.append("$: the answer is not an object")
-            elif not errors:
-                return answer
-            conversation += [
-                Message("assistant", raw),
-                Message("user", "Correct these errors and answer again:\n" + "\n".join(errors)),
-            ]
-        raise StructuredGenerationError(
-            "the answer does not follow the schema", backend=BACKEND, errors=errors, raw=raw
+        validator = schema_validator(schema)
+        grammar = self._grammar(dict(schema))
+        return generate_object(
+            lambda conversation: self._complete(conversation, options, grammar),
+            messages,
+            validator,
+            corrections=self._json_corrections,
+            backend=BACKEND,
+            # The same conversation with this answer added has even less room.
+            final=_CutShort,
         )
 
     def _special_token(self, token: int) -> str:
