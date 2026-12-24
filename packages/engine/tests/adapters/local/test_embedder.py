@@ -133,13 +133,20 @@ def test_a_failure_while_embedding_does_not_block_the_next_call() -> None:
 @pytest.mark.skipif(
     torch.cuda.is_available() or torch.backends.mps.is_available(), reason="needs a CPU alone"
 )
-def test_a_model_published_in_16_bits_is_computed_in_32_on_a_cpu(
-    model: SentenceTransformerEmbedder, tmp_path: Path
+@pytest.mark.parametrize(
+    ("capabilities", "dtype"), [({}, torch.float32), ({"avx512_fp16": True}, torch.float16)]
+)
+def test_a_cpu_computes_16_bits_only_if_it_is_fast_at_it(
+    capabilities: dict[str, bool],
+    dtype: torch.dtype,
+    model: SentenceTransformerEmbedder,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     SentenceTransformer(str(MODEL)).half().save(str(tmp_path))
-    assert SentenceTransformer(str(tmp_path)).dtype == torch.float16
+    monkeypatch.setattr(torch.cpu, "get_capabilities", lambda: capabilities)
 
     embedder = SentenceTransformerEmbedder(str(tmp_path))
 
-    assert embedder._model.dtype == torch.float32
-    assert embedder.embed_query(TEXT) == close(model.embed_query(TEXT))
+    assert embedder._model.dtype == dtype
+    assert embedder.embed_query(TEXT) == pytest.approx(model.embed_query(TEXT), abs=1e-2)

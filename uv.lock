@@ -36,6 +36,7 @@ local = [
     { name = "jsonschema" },
     { name = "llama-cpp-python" },
     { name = "sentence-transformers" },
+    { name = "torch" },
 ]
 office = [
     { name = "python-docx" },
@@ -75,6 +76,7 @@ requires-dist = [
     { name = "sentence-transformers", marker = "extra == 'local'", specifier = ">=6" },
     { name = "sqlalchemy", marker = "extra == 'sql'", specifier = ">=2.0" },
     { name = "tokenizers", marker = "extra == 'flashrank'", specifier = "<1" },
+    { name = "torch", marker = "extra == 'local'", specifier = ">=2.11" },
 ]
 provides-extras = ["pdf", "flashrank", "cross-encoder", "local", "office", "redis", "sql", "testing", "vector"]
 
