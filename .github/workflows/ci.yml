@@ -178,6 +178,15 @@ jobs:
           uv run pytest --no-cov packages/engine/tests/adapters/local
           packages/engine/tests/integration/test_real_models.py
           packages/code-rag/tests/test_cli.py
+      - name: Temporary, the real model of arag-code
+        run: |
+          time uv run arag-code index packages/code-rag/src --namespace demo --index-dir index --semantic
+          time uv run arag-code index packages/code-rag/src --namespace demo --index-dir index --semantic
+          uv run arag-code index packages/code-rag/src --namespace demo --index-dir index
+          for q in "hide control characters from the terminal" "leave out files that git ignores" "follow who calls a function several steps away"; do
+            echo "== $q"; time uv run arag-code query "$q" --namespace demo --index-dir index --semantic; echo "-- words only"
+            uv run arag-code query "$q" --namespace demo --index-dir index
+          done
 
   quality-gate:
     if: always()
