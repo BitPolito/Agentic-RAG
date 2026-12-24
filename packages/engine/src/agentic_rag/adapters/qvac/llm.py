@@ -37,7 +37,7 @@ class QvacLLM:
         Args:
             url: The address of the worker, such as `http://127.0.0.1:3001`.
             max_output_tokens: Limit of the reasoning and the answer. None means the context.
-            seed: The same seed and conversation give the same answer.
+            seed: The same seed and conversation give the same answer on the same machine.
             json_corrections: How often `generate_json` shows the model its errors.
             silence_seconds: After how long without a sign of life the worker is considered
                 dead. It gives one every 15 seconds.

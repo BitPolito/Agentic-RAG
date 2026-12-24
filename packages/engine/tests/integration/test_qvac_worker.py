@@ -50,7 +50,8 @@ class TestQvacTokenCounter(TokenCounterConformance):
 class TestQvacLLM(LLMConformance):
     @pytest.fixture
     def llm(self) -> QvacLLM:
-        return QvacLLM(URL, max_output_tokens=512)
+        # The length of the reasoning changes with the processor, also at temperature 0.
+        return QvacLLM(URL, max_output_tokens=4096)
 
     @pytest.fixture
     def disabled_llm(self) -> QvacLLM:
