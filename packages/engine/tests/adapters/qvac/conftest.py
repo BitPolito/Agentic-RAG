@@ -1,14 +1,15 @@
 """A worker on a local port that answers as each test decides, and checks every request."""
 
 import json
+import time
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from typing import Any
 
 import pytest
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import WhitespaceSplit
@@ -47,6 +48,10 @@ class FakeWorker:
         self.generate: Callable[[Json], list[Json]] = lambda body: say("An ", "answer")
         self.connections_closed = 0
         self.raw: bytes | None = None
+        self.health: Json | None = None
+        self.embed_seconds = 0.0
+        self.embedding_queue = Lock()
+        self.failures: list[Exception] = []
         worker = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,6 +64,9 @@ class FakeWorker:
                 self.wfile.write(body)
 
             def do_GET(self) -> None:
+                if worker.health is not None:
+                    self.send(400, json.dumps(worker.health).encode())
+                    return
                 models = {"embedding": worker.embedding, "llm": {"status": "loading"}}
                 self.send(503, json.dumps(check("Health", {"models": models})).encode())
 
@@ -66,7 +74,11 @@ class FakeWorker:
                 assert self.headers["Content-Type"] == "application/json"
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 name = {"/v1/embed": "EmbedRequest", "/v1/generate": "GenerateRequest"}[self.path]
-                worker.requests.append((self.path, check(name, body)))
+                try:
+                    worker.requests.append((self.path, check(name, body)))
+                except ValidationError as failure:
+                    worker.failures.append(failure)
+                    raise
                 if worker.raw is not None:
                     self.send(200, worker.raw)
                 elif worker.refusal:
@@ -75,6 +87,8 @@ class FakeWorker:
                         status, json.dumps(check("ErrorResponse", {"error": error(code)})).encode()
                     )
                 elif self.path == "/v1/embed":
+                    with worker.embedding_queue:
+                        time.sleep(worker.embed_seconds)
                     vectors = [[len(text), hash(text) % 97] for text in body["texts"]]
                     self.send(
                         200, json.dumps(check("EmbedResponse", {"vectors": vectors})).encode()
@@ -104,6 +118,8 @@ def worker() -> Iterator[FakeWorker]:
     fake = FakeWorker()
     yield fake
     fake.stop()
+    # The client only sees a lost connection.
+    assert fake.failures == []
 
 
 @pytest.fixture
@@ -116,10 +132,11 @@ def stopped_url(worker: FakeWorker) -> str:
 
 @pytest.fixture(scope="session")
 def tokenizer_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Return a tokenizer that makes one token of each word, and truncates by default."""
+    """Return a tokenizer that makes one token of each word, and truncates and pads by default."""
     tokenizer = Tokenizer(WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
     tokenizer.pre_tokenizer = WhitespaceSplit()
     tokenizer.enable_truncation(5)
+    tokenizer.enable_padding(length=4)
     path = tmp_path_factory.mktemp("tokenizer") / "tokenizer.json"
     tokenizer.save(str(path))
     return path

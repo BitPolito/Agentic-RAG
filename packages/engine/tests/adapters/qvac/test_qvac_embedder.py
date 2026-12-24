@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -92,10 +94,20 @@ def test_a_worker_that_is_not_there(stopped_url: str, tokenizer_file: Path) -> N
     assert caught.value.backend == "qvac"
 
 
-@pytest.mark.parametrize("raw", [b"<html>", b"[]", b"{}"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"<html>",
+        b"[]",
+        b"{}",
+        b'{"vectors": []}',
+        b'{"vectors": [["x", 1]]}',
+        b'{"vectors": [[1, 2, 3]]}',
+    ],
+)
 def test_another_service_on_the_same_port(embedder: QvacEmbedder, worker: Any, raw: bytes) -> None:
     worker.raw = raw
-    with pytest.raises(BackendUnavailable, match="not a QVAC worker"):
+    with pytest.raises(BackendUnavailable, match=r"not a QVAC worker|one vector of 2 numbers"):
         embedder.embed_query("key")
 
 
@@ -111,3 +123,70 @@ def test_a_tokenizer_that_cannot_be_read(worker: Any, tmp_path: Path) -> None:
     (tmp_path / "tokenizer.json").write_text("{}")
     with pytest.raises(ConfigError):
         QvacEmbedder(worker.url, tmp_path / "tokenizer.json")
+
+
+@pytest.mark.parametrize("name", ["no/tokenizer.json", "."])
+def test_a_tokenizer_file_that_is_not_there(worker: Any, tmp_path: Path, name: str) -> None:
+    with pytest.raises(ConfigError):
+        QvacEmbedder(worker.url, tmp_path / name)
+    if name.endswith(".json"):
+        with pytest.raises(ConfigError):
+            QvacEmbedder(worker.url, str(tmp_path / name))
+
+
+def test_a_tokenizer_that_cannot_be_downloaded(
+    worker: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offline(name: str) -> None:
+        raise OSError("no network")
+
+    monkeypatch.setattr(
+        "agentic_rag.adapters.qvac.embedder.Tokenizer", SimpleNamespace(from_pretrained=offline)
+    )
+    with pytest.raises(BackendUnavailable, match="no network"):
+        QvacEmbedder(worker.url, "thenlper/gte-large")
+
+
+def test_an_empty_text_is_an_argument_that_cannot_work(embedder: QvacEmbedder, worker: Any) -> None:
+    for call in (embedder.embed_query, lambda text: embedder.embed_passages(["key", text])):
+        with pytest.raises(ValueError, match="empty"):
+            call("")
+    assert worker.requests == []
+
+
+def test_the_reason_why_the_worker_refuses_to_say_its_limits(
+    embedder: QvacEmbedder, worker: Any
+) -> None:
+    worker.health = {"error": {"code": "invalid_request", "message": "Use localhost"}}
+    with pytest.raises(AgenticRagError, match="Use localhost") as caught:
+        _ = embedder.max_tokens
+    assert type(caught.value) is AgenticRagError
+
+
+def test_the_time_limit_is_for_a_small_batch_without_the_wait_of_other_threads(
+    worker: Any, tokenizer_file: Path
+) -> None:
+    embedder = QvacEmbedder(worker.url, tokenizer_file, timeout_seconds=0.4)
+    worker.embed_seconds = 0.15
+    with ThreadPoolExecutor(6) as pool:
+        assert len(list(pool.map(embedder.embed_query, ["key"] * 6))) == 6
+    worker.requests.clear()
+    embedder.embed_passages(["key"] * 20)
+    assert [len(body["texts"]) for _, body in worker.requests] == [8, 8, 4]
+    worker.embed_seconds = 0.8
+    with pytest.raises(BackendUnavailable, match="timed out"):
+        embedder.embed_query("key")
+
+
+def test_no_proxy_sees_the_texts(
+    worker: Any, tokenizer_file: Path, stopped_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HTTP_PROXY", stopped_url)
+    monkeypatch.setenv("ALL_PROXY", stopped_url)
+    monkeypatch.setenv("NO_PROXY", "")
+    assert QvacEmbedder(worker.url, tokenizer_file).embed_query("key")
+
+
+def test_a_host_name_that_cannot_exist(tokenizer_file: Path) -> None:
+    with pytest.raises(BackendUnavailable):
+        QvacEmbedder(f"http://{'a' * 70}.example", tokenizer_file).embed_query("key")

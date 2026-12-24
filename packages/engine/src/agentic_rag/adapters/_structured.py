@@ -7,8 +7,9 @@ from typing import Any
 from jsonschema import SchemaError
 from jsonschema.protocols import Validator
 from jsonschema.validators import validator_for
+from referencing.exceptions import Unresolvable
 
-from agentic_rag.errors import StructuredGenerationError
+from agentic_rag.errors import AgenticRagError, StructuredGenerationError
 from agentic_rag.types import Message
 
 
@@ -48,8 +49,11 @@ def generate_object(
 
     Raises:
         StructuredGenerationError: If no answer was valid.
+        ValueError: If the schema has a reference to nothing.
     """
     conversation = list(messages)
+    errors: list[str] = []
+    answered = ""
     for _ in range(1 + corrections):
         raw = ""
         try:
@@ -59,13 +63,24 @@ def generate_object(
             raise StructuredGenerationError(
                 str(error), backend=backend, errors=[str(error)], raw=raw
             ) from error
+        except AgenticRagError as error:
+            # The errors shown to the model made the conversation too long.
+            if errors and type(error) is AgenticRagError:
+                raise StructuredGenerationError(
+                    str(error), backend=backend, errors=errors, raw=answered
+                ) from error
+            raise
+        answered = raw
         try:
             answer = json.loads(raw)
         except ValueError as error:
             errors = [f"$: the answer is not JSON: {error}"]
         else:
             # A grammar ignores rules such as `minimum`.
-            errors = [f"{e.json_path}: {e.message}" for e in validator.iter_errors(answer)]
+            try:
+                errors = [f"{e.json_path}: {e.message}" for e in validator.iter_errors(answer)]
+            except Unresolvable as error:
+                raise ValueError(f"invalid JSON Schema: {error}") from error
             if not isinstance(answer, dict):
                 errors.append("$: the answer is not an object")
             elif not errors:

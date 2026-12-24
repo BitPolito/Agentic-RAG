@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from agentic_rag.adapters._structured import generate_object, schema_validator
-from agentic_rag.adapters.qvac.client import BACKEND, DeadEnd, connect, outages, raise_error
+from agentic_rag.adapters.qvac.client import BACKEND, DeadEnd, connect, encode, outages, raise_error
 from agentic_rag.errors import BackendUnavailable
 from agentic_rag.types import GenerationOptions, Message
 
@@ -112,7 +112,8 @@ class QvacLLM:
             body["temperature"] = options.temperature
         if schema is not None:
             body["schema"] = schema
-        with outages(), self._client.stream("POST", "/v1/generate", json=body) as response:
+        content = encode(body)
+        with outages(), self._client.stream("POST", "/v1/generate", content=content) as response:
             if response.status_code != httpx.codes.OK:
                 raise_error(json.loads(response.read())["error"])
             for event in _events(response):

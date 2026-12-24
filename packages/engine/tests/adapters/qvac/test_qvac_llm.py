@@ -1,5 +1,6 @@
 import time
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -193,3 +194,48 @@ def test_a_disabled_model_is_not_an_outage(llm: QvacLLM, worker: Any) -> None:
     worker.refusal = (503, "llm_disabled")
     with pytest.raises(LlmDisabled, match="llm_disabled"):
         llm.generate(HELLO)
+
+
+def test_a_schema_that_is_not_json_is_not_an_outage(llm: QvacLLM, worker: Any) -> None:
+    schema = {"type": "object", "properties": {"age": {"minimum": Decimal(5)}}}
+    with pytest.raises(AgenticRagError, match="JSON") as caught:
+        llm.generate_json(HELLO, schema)
+    assert type(caught.value) is AgenticRagError
+    assert worker.requests == []
+
+
+def test_a_broken_reference_in_a_schema(llm: QvacLLM, worker: Any) -> None:
+    worker.generate = lambda body: [text("{}"), DONE]
+    with pytest.raises(ValueError, match="invalid JSON Schema"):
+        llm.generate_json(HELLO, {"$ref": "#/definitions/no"})
+
+
+def test_an_answer_that_is_not_an_object(llm: QvacLLM, worker: Any) -> None:
+    worker.generate = lambda body: [text("[7]"), DONE]
+    with pytest.raises(StructuredGenerationError) as caught:
+        llm.generate_json(HELLO, {})
+    assert caught.value.errors == ("$: the answer is not an object",)
+
+
+def test_a_correction_without_room_keeps_the_errors_of_the_last_answer(
+    llm: QvacLLM, worker: Any
+) -> None:
+    answers = iter([[text('{"age": 1}'), DONE], [failed("context_overflow")]])
+    worker.generate = lambda body: next(answers)
+    with pytest.raises(StructuredGenerationError) as caught:
+        llm.generate_json(HELLO, AGE)
+    assert caught.value.raw == '{"age": 1}'
+    assert caught.value.errors == ("$.age: 1 is less than the minimum of 5",)
+
+
+def test_any_text_can_be_sent(llm: QvacLLM, worker: Any) -> None:
+    llm.generate([Message("user", "half of a character: \ud83d")])
+    assert worker.requests[0][1]["messages"][0]["content"].endswith("\ud83d")
+
+
+def test_many_open_streams_do_not_block_another_one(worker: Any) -> None:
+    llm = QvacLLM(worker.url, silence_seconds=5)
+    streams = [llm.stream(HELLO) for _ in range(101)]
+    assert {next(stream) for stream in streams} == {"An "}
+    for stream in streams:
+        stream.close()

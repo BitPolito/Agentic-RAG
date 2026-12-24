@@ -42,10 +42,37 @@ def connect(url: str, *, read_seconds: float) -> httpx.Client:
         raise ConfigError(f"{url} is not an HTTP address", backend=BACKEND)
     return httpx.Client(
         base_url=url,
-        timeout=httpx.Timeout(read_seconds, connect=_CONNECT_SECONDS, pool=None),
+        headers={"Content-Type": "application/json"},
+        timeout=httpx.Timeout(read_seconds, connect=_CONNECT_SECONDS),
+        # A new connection costs nothing on one machine. The worker can close one that waits just
+        # when it is used again, and a limit would let open streams block the next request.
+        limits=httpx.Limits(max_connections=None, max_keepalive_connections=0),
         # A proxy of the environment must not see the texts of a service on this machine.
         trust_env=False,
     )
+
+
+def encode(body: dict[str, Any]) -> bytes:
+    """Return the body of a request.
+
+    Raises:
+        AgenticRagError: If a value, for example in a schema, does not exist in JSON.
+    """
+    try:
+        return json.dumps(body, allow_nan=False).encode()
+    except (TypeError, ValueError) as error:
+        raise AgenticRagError(f"not valid as JSON: {error}", backend=BACKEND) from error
+
+
+def call(client: httpx.Client, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+    """Return the JSON answer of a request, or raise its error."""
+    content = None if body is None else encode(body)
+    with outages():
+        answer = client.request(method, path, content=content).json()
+        error = answer.get("error")
+    if error:
+        raise_error(error)
+    return answer
 
 
 @contextmanager
@@ -56,7 +83,7 @@ def outages() -> Iterator[None]:
     except httpx.HTTPError as error:
         message = str(error) or type(error).__name__
         raise BackendUnavailable(message, backend=BACKEND) from error
-    except (json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError) as error:
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise BackendUnavailable(
             "what answers there is not a QVAC worker", backend=BACKEND
         ) from error
