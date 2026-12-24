@@ -1,6 +1,6 @@
 # 0013. The HTTP contract of the QVAC worker
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
 
 ## Context
