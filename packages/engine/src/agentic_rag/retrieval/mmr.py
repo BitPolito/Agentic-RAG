@@ -14,13 +14,15 @@ def select_diverse(
     """Pick `top_k` chunks by maximal marginal relevance, in the order they are picked.
 
     Each pick maximises `mmr_lambda` x score - (1 - `mmr_lambda`) x similarity to the closest
-    chunk already picked.
+    chunk already picked. With a `mmr_lambda` of 1 only the scores count, and nothing is embedded.
 
     Args:
         hits: Candidates, best first, with scores in [0, 1] such as those of a `Reranker`.
         embedder: Gives the vectors to compare the candidates with each other.
         config: Provides `top_k` and `mmr_lambda`.
     """
+    if config.mmr_lambda == 1:
+        return sorted(hits, key=lambda hit: hit.score, reverse=True)[: config.top_k]
     vectors = embedder.embed_passages([hit.chunk.text for hit in hits])
     closest = [0.0] * len(hits)
     remaining = list(range(len(hits)))

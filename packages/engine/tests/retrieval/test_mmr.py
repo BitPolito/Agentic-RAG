@@ -94,3 +94,10 @@ def test_no_weight_on_relevance_looks_only_at_the_similarity() -> None:
     config = RetrievalConfig(top_k=2, mmr_lambda=0)
     selected = select_diverse(hits(best=0.9, copy=0.8, near=0.1), EMBEDDER, config)
     assert ids(selected) == ["best", "near"]
+
+
+def test_without_diversity_the_best_are_picked_and_nothing_is_embedded() -> None:
+    config = RetrievalConfig(top_k=2, mmr_lambda=1)
+    # The table is empty, so to embed a text is an error.
+    selected = select_diverse(hits(low=0.2, best=0.9, same=0.9), TableEmbedder(), config)
+    assert ids(selected) == ["best", "same"]
