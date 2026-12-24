@@ -70,10 +70,54 @@ test("a model that the runtime lost is loaded again", async (t) => {
   assertError(await call("/v1/embed", { texts: ["a"] }), 500, "internal");
   assert.equal(sdk.loads.length, 2, "the model is still loaded, so the error was of this request");
 
-  sdk.modelLost = true;
+  // Both models are in the runtime that crashed.
+  sdk.crash();
   await call("/v1/embed", { texts: ["a"] });
   sdk.embedError = null;
   await settle();
-  assert.equal(sdk.loads.length, 3);
+  assert.deepEqual(sdk.loads.slice(2).map(({ params }) => params.modelType).sort(), ["embeddings", "llamacpp-completion"]);
   assert.equal((await call("/v1/embed", { texts: ["a"] })).status, 200);
+});
+
+test("two failures at once load each model once", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { sdk, call, generate } = await start(t);
+  sdk.embedGate = new Promise(() => {});
+  await call("/v1/embed", { texts: ["a"] });
+  await generate();
+  sdk.slowLoads = true;
+  sdk.crash();
+  sdk.runs[0].fail(new Error("the runtime ended"));
+  await settle();
+  assert.equal(sdk.loads.length, 4);
+  assert.deepEqual((await health(call))[1], { embedding: { status: "loading" }, llm: { status: "loading" } });
+});
+
+test("a batch that hangs restarts the runtime", async (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  t.mock.method(console, "error", () => {});
+  const { sdk, call } = await start(t);
+  sdk.embedGate = new Promise(() => {});
+  const hung = await call("/v1/embed", { texts: ["a"] });
+  sdk.embedGate = null;
+  const queued = await call("/v1/embed", { texts: ["b"] });
+  sdk.slowLoads = true;
+  mock.timers.tick(100_000);
+  await settle();
+  assertError(hung, 500, "internal");
+  assertError(queued, 503, "model_loading");
+  assert.equal(sdk.closed, 1);
+  assert.equal(sdk.loads.length, 4);
+  sdk.loads.findLast(({ params }) => params.modelType === "embeddings").resolve("embedding-2");
+  await settle();
+  assert.equal((await call("/v1/embed", { texts: ["c"] })).status, 200);
+});
+
+test("names of this machine and addresses are accepted", async (t) => {
+  const { call } = await start(t);
+  for (const Host of ["localhost:3001", "127.0.0.1", "[::1]:3001", "192.168.1.5:3001"]) {
+    assert.equal((await call("/health", undefined, { headers: { Host } })).status, 200);
+  }
+  assertError(await call("/health", undefined, { headers: { Host: "evil.example" } }), 400, "invalid_request");
 });

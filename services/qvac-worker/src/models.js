@@ -34,15 +34,31 @@ export class Models {
     throw new WorkerError("model_loading", `The ${LABELS[name]} model is still loading.`);
   }
 
-  /** Loads a model again if the runtime lost it, for example because it crashed. */
-  async recover(name) {
+  /** Loads again the models that the runtime lost, for example because it crashed. */
+  recover() {
+    for (const name of this.#ready()) this.#recover(name);
+  }
+
+  async #recover(name) {
     const state = this.#states[name];
-    if (state.status !== "ready") return;
     try {
       await this.#sdk.getLoadedModelInfo({ modelId: state.id });
     } catch {
       if (this.#states[name] === state) await this.#load(name);
     }
+  }
+
+  /** Ends the runtime, with everything that runs in it, and loads the models again. */
+  async restart() {
+    const names = this.#ready();
+    console.error("[qvac] the runtime does not respond, restarting it");
+    for (const name of names) this.#states[name] = { status: "loading" };
+    await this.#sdk.close().catch((error) => console.error("[qvac] closing the runtime failed:", error));
+    for (const name of names) this.#load(name);
+  }
+
+  #ready() {
+    return Object.keys(this.#states).filter((name) => this.#states[name].status === "ready");
   }
 
   /** Never rejects: a failed load, often an interrupted download, is reported and tried again. */

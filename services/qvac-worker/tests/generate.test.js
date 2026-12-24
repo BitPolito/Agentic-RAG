@@ -61,6 +61,7 @@ test("says when the answer was cut", async (t) => {
 for (const [name, error, code] of [
   ["context overflow", Object.assign(new Error("Request uses 3013 units"), { name: "CONTEXT_OVERFLOW" }), "context_overflow"],
   ["a schema without a grammar", new Error("invalid generationParams.json_schema: JSON schema conversion failed: x"), "unsupported_schema"],
+  ["a schema that is too deep", new Error("invalid generationParams.json_schema: nests deeper than 64"), "unsupported_schema"],
   ["a schema that allows nothing more", new Error("Unexpected empty grammar stack after accepting piece: 8 (23)"), "schema_dead_end"],
   ["any other failure", new Error("decode failed"), "internal"],
 ]) {
@@ -87,6 +88,16 @@ test("an answer that the runtime cancels or fails is not complete", async (t) =>
   }
 });
 
+test("a language model that the runtime lost is loaded again", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { sdk, generate } = await start(t);
+  await generate();
+  sdk.alive.delete("llamacpp-completion-2");
+  sdk.runs[0].fail(new Error("no such model"));
+  await settle();
+  assert.deepEqual(sdk.loads.slice(2).map(({ params }) => params.modelType), ["llamacpp-completion"]);
+});
+
 test("runs one answer at a time, in order of arrival", async (t) => {
   const { sdk, generate } = await start(t);
   const waiting = [await generate(), await generate(), await generate()];
@@ -100,12 +111,14 @@ test("runs one answer at a time, in order of arrival", async (t) => {
 });
 
 test("a client that leaves stops the model, even if the runtime does not reply", async (t) => {
+  const { mock: log } = t.mock.method(console, "error", () => {});
   const { sdk, generate } = await start(t);
   sdk.cancelWorks = false;
   const first = await generate();
   const second = await generate();
   await first.leave();
   assert.deepEqual(sdk.cancelled, ["run-0"]);
+  assert.equal(log.callCount(), 0, "it is not a failure");
   sdk.runs[1].say("ok");
   sdk.runs[1].end();
   await settle();
@@ -134,6 +147,14 @@ test("shows life while queued and while thinking", async (t) => {
     await settle();
   }
   for (const seen of [first, queued]) assert.deepEqual(seen.events, Array(3).fill({ type: "wait" }));
+
+  // Counted from the last text.
+  mock.timers.tick(14_000);
+  sdk.runs[0].say("a");
+  await settle();
+  mock.timers.tick(14_000);
+  await settle();
+  assert.equal(first.events.filter(({ type }) => type === "wait").length, 3);
   sdk.runs[0].end();
 });
 
@@ -152,14 +173,17 @@ test("a model that stops answering is an error, and the time in the queue does n
   mock.timers.tick(1);
   await settle();
   assert.equal(first.events.at(-1).error.code, "model_stalled");
-  assert.deepEqual(sdk.cancelled, ["run-0"]);
+  // The runtime would keep the next answer waiting for the one that hangs.
+  assert.equal(sdk.closed, 1);
+  assert.deepEqual(sdk.cancelled, []);
+  assert.equal(queued.events.at(-1).error.code, "model_loading");
+  assert.equal(sdk.loads.length, 4);
 
-  mock.timers.tick(60_000);
-  await settle();
+  const next = await generate();
   sdk.runs[1].say("b");
   sdk.runs[1].end();
   await settle();
-  assert.equal(queued.answer, "b");
+  assert.equal(next.answer, "b");
 });
 
 test("refuses a request outside the contract", async (t) => {
@@ -170,6 +194,8 @@ test("refuses a request outside the contract", async (t) => {
     { messages: [{ role: "user" }] },
     { temperature: -1 },
     { max_output_tokens: 0 },
+    { max_output_tokens: 2 ** 31 },
+    { seed: 2 ** 31 },
     { schema: "x" },
     { enable_thinking: true },
   ]) assertError(await generate(body), 400, "invalid_request");

@@ -3,7 +3,7 @@
   "info": {
     "title": "QVAC worker",
     "version": "1.0.0",
-    "description": "Runs an embedding model and a language model on this machine. See ADR-0013."
+    "description": "Runs an embedding model and a language model on this machine. On a loopback address, the `Host` of a request must be `localhost` or an IP address. See ADR-0013."
   },
   "paths": {
     "/health": {
@@ -17,14 +17,15 @@
           "503": {
             "description": "A model is loading or failed to load.",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
-          }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
         }
       }
     },
     "/v1/embed": {
       "post": {
         "summary": "Turn texts into vectors",
-        "description": "The request is dropped when the client disconnects.",
+        "description": "Requests run one at a time, in order of arrival. One is dropped when its client disconnects.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EmbedRequest" } } }
@@ -140,8 +141,8 @@
           },
           "temperature": { "type": "number", "minimum": 0, "default": 0.2 },
           "thinking": { "type": "boolean", "default": false, "description": "Let the model reason first. The reasoning is not sent. No effect with a schema." },
-          "max_output_tokens": { "type": "integer", "minimum": 1, "description": "Limit of the reasoning and the answer. Without it, the context is the limit." },
-          "seed": { "type": "integer", "minimum": 0, "default": 0 },
+          "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Limit of the reasoning and the answer. Without it, the context is the limit." },
+          "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
           "schema": { "type": "object", "description": "JSON Schema of the answer. Rules that the grammar does not support, such as `minimum` for a number, are ignored: validate the answer. The error is `unsupported_schema` when no grammar can be made, and `schema_dead_end` when the grammar allows nothing after the text already sent." }
         },
         "required": ["messages"],

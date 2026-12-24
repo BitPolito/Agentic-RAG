@@ -1,8 +1,9 @@
 /** The HTTP server of contract/openapi.json. */
 import { createServer } from "node:http";
+import { BlockList, isIP } from "node:net";
 
 import { check } from "./contract.js";
-import { embed } from "./embed.js";
+import { createEmbed } from "./embed.js";
 import { WorkerError } from "./errors.js";
 import { createGenerate } from "./generate.js";
 import { Models } from "./models.js";
@@ -19,6 +20,22 @@ const STATUS = {
   model_loading: 503,
   model_failed: 503,
 };
+
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet("127.0.0.0", 8);
+LOOPBACK.addAddress("::1", "ipv6");
+
+/**
+ * Refuses a web page whose site points its own name to this machine: the browser would let it read
+ * the answers. An address in `Host` cannot come from such a page.
+ */
+function checkHost({ headers, socket }) {
+  if (!LOOPBACK.check(socket.localAddress, isIP(socket.localAddress) === 6 ? "ipv6" : "ipv4")) return;
+  const name = (headers.host ?? "").replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+  if (name !== "localhost" && !isIP(name)) {
+    throw new WorkerError("invalid_request", `Use localhost or an address to reach the worker, not ${name}.`);
+  }
+}
 
 async function readRequest(req, schema) {
   // A web page cannot send this type to another site without asking first.
@@ -42,8 +59,6 @@ async function readRequest(req, schema) {
 }
 
 function send(res, status, body) {
-  // The rest of a body that is too large is never read, so the connection cannot be used again.
-  if (status === 413) res.setHeader("Connection", "close");
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
 }
@@ -51,16 +66,17 @@ function send(res, status, body) {
 /**
  * Starts loading the models and returns the server, which is not listening yet.
  *
- * @param settings those of `Models`, and `stallMs` of `createGenerate`
+ * @param settings those of `Models`, and `stallMs`, how long a model may be silent
  */
 export function createWorker(sdk, settings) {
   const models = new Models(sdk, settings);
+  const embed = createEmbed(sdk, models, settings.stallMs);
   const generate = createGenerate(sdk, models, settings.stallMs);
 
-  function errorOf(error, model) {
+  function errorOf(error) {
     if (error instanceof WorkerError) return { code: error.code, message: error.message };
     console.error("[qvac]", error);
-    models.recover(model);
+    models.recover();
     return { code: "internal", message: error.message };
   }
 
@@ -69,14 +85,16 @@ export function createWorker(sdk, settings) {
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
     res.flushHeaders();
     const write = (event) => res.write(`${JSON.stringify(event)}\n`);
-    const timer = setInterval(() => write({ type: "wait" }), WAIT_MS);
+    const startTimer = () => setInterval(() => write({ type: "wait" }), WAIT_MS);
+    let timer = startTimer();
     try {
       for await (const event of generate(request, signal)) {
         write(event);
-        timer.refresh();
+        clearInterval(timer);
+        timer = startTimer();
       }
     } catch (error) {
-      if (!signal.aborted) write({ type: "error", error: errorOf(error, "llm") });
+      if (!signal.aborted) write({ type: "error", error: errorOf(error) });
     } finally {
       clearInterval(timer);
       res.end();
@@ -87,6 +105,7 @@ export function createWorker(sdk, settings) {
     const left = new AbortController();
     res.on("close", () => left.abort());
     try {
+      checkHost(req);
       switch (`${req.method} ${req.url}`) {
         case "GET /health": {
           const health = { models: models.health() };
@@ -95,7 +114,7 @@ export function createWorker(sdk, settings) {
         }
         case "POST /v1/embed": {
           const { texts } = await readRequest(req, "EmbedRequest");
-          return send(res, 200, { vectors: await embed(sdk, models.id("embedding"), texts, left.signal) });
+          return send(res, 200, { vectors: await embed(texts, left.signal) });
         }
         case "POST /v1/generate":
           return await answer(res, await readRequest(req, "GenerateRequest"), left.signal);
@@ -104,7 +123,7 @@ export function createWorker(sdk, settings) {
       }
     } catch (error) {
       if (left.signal.aborted) return; // nobody is left to answer
-      const body = errorOf(error, "embedding");
+      const body = errorOf(error);
       send(res, STATUS[body.code] ?? 500, { error: body });
     }
   });

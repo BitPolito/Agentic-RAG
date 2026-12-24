@@ -1,10 +1,11 @@
 /** Generates answers one at a time, and stops the ones that hang or are abandoned. */
 import { WorkerError } from "./errors.js";
+import { createLane } from "./lane.js";
 
 // The SDK gives most of these errors no code.
 function translate(error) {
   if (error.name === "CONTEXT_OVERFLOW") return new WorkerError("context_overflow", error.message);
-  if (error.message.includes("JSON schema conversion failed")) return new WorkerError("unsupported_schema", error.message);
+  if (error.message.includes("invalid generationParams.json_schema")) return new WorkerError("unsupported_schema", error.message);
   if (error.message.includes("Unexpected empty grammar stack")) return new WorkerError("schema_dead_end", error.message);
   return error;
 }
@@ -28,18 +29,14 @@ function parameters(modelId, { messages, temperature, thinking, seed, max_output
  *   longest prompt, because the model is silent while it reads one.
  */
 export function createGenerate(sdk, models, stallMs) {
-  let last = Promise.resolve();
+  const enter = createLane();
 
   return async function* generate(request, signal) {
-    const turn = Promise.withResolvers();
-    const previous = last;
-    last = turn.promise;
+    const leave = await enter(signal);
     try {
-      await previous;
-      signal.throwIfAborted(); // abandoned while it waited
       yield* run(parameters(models.id("llm"), request), signal);
     } finally {
-      turn.resolve();
+      leave();
     }
   };
 
@@ -49,10 +46,14 @@ export function createGenerate(sdk, models, stallMs) {
     const interrupted = Promise.withResolvers();
     interrupted.promise.catch(() => {});
     const abandon = () => interrupted.reject(signal.reason);
-    const stall = () => interrupted.reject(new WorkerError("model_stalled", "The model stopped responding."));
+    let running = true;
+    const stall = () => {
+      running = false;
+      interrupted.reject(new WorkerError("model_stalled", "The model stopped responding."));
+      models.restart();
+    };
     signal.addEventListener("abort", abandon);
     let timer = setTimeout(stall, stallMs);
-    let running = true;
     const next = () =>
       completion.events.next().catch((error) => {
         running = false;
@@ -76,7 +77,6 @@ export function createGenerate(sdk, models, stallMs) {
       }
     } finally {
       clearTimeout(timer);
-      signal.removeEventListener("abort", abandon);
       // Not awaited: a runtime that hangs never replies.
       if (running) sdk.cancel({ requestId: completion.requestId }).catch(() => {});
     }
