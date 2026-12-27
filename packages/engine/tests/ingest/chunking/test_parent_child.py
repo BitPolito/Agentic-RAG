@@ -132,9 +132,8 @@ def test_sentences_can_start_with_an_accented_capital_or_a_quote(start: str) -> 
 
     assert len(result.parents) == 2
     assert len(result.chunks) > len(result.parents)
-    for part in [*result.parents, *result.chunks]:
-        assert part.text.startswith(start)
-        assert part.text.endswith("oggi.")
+    texts = [parent.text for parent in result.parents] + [part.text for part in result.chunks]
+    assert all(text.startswith(start) and text.endswith("oggi.") for text in texts)
 
 
 def test_consecutive_children_share_whole_sentences() -> None:
