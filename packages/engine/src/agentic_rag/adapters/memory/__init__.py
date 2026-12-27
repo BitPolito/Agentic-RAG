@@ -1,6 +1,6 @@
 """Every port in memory, with the same results every time.
 
-The tests and the examples use them, and so does `arag-code` when it searches by words only.
+The tests and the examples use them, and so does `arag-code`.
 """
 
 from agentic_rag.adapters.memory.cache import DictCache

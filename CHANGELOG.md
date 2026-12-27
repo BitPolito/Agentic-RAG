@@ -44,6 +44,10 @@ Nothing is released yet. This is what works on `main` today.
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
 - A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
 
+### Removed
+
+- `GenerationConfig` and `EngineConfig.generation`, which had no settings. Since 2026-12-27 `EngineConfig` refuses `generation`, so remove it from saved settings.
+
 ### Known limits
 
 - The `pdf` extra installs PyMuPDF, which is AGPL-3.0 or commercial, while the engine is MIT. The README says what this means.
