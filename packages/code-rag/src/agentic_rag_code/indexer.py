@@ -6,7 +6,14 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TypeAlias
 
-from agentic_rag.ports import Embedder, LexicalIndex, ParentStore, TokenCounter, VectorStore
+from agentic_rag.ports import (
+    Cache,
+    Embedder,
+    LexicalIndex,
+    ParentStore,
+    TokenCounter,
+    VectorStore,
+)
 from agentic_rag.types import IngestResult, Namespace
 from pydantic import TypeAdapter
 
@@ -68,6 +75,7 @@ class RepositoryIndexer:
         record: A fingerprint for each path in the stores. Keep it as long as the stores, one
             for each namespace: the stores cannot list their files. A different model with
             vectors of the same length is not noticed, so give it a new namespace.
+        cache: Answers made from the repository. Every complete run drops them.
     """
 
     lexical_index: LexicalIndex
@@ -77,6 +85,7 @@ class RepositoryIndexer:
     max_tokens: int
     record: MutableMapping[str, str]
     dense: tuple[Embedder, VectorStore] | None = None
+    cache: Cache | None = None
 
     def index(self, root: Path, namespace: Namespace) -> IndexReport:
         """Make the namespace match the files of the repository, which also names its symbols.
@@ -133,6 +142,9 @@ class RepositoryIndexer:
             cut += bool(chunked.warnings)
             written += self._write(namespace, chunked)
             self.graph_store.replace(namespace, file.path, *graph[file.path])
+        # Also when nothing was written: the run before may have stopped before this line.
+        if self.cache:
+            self.cache.drop(namespace)
 
         edges = [edge for _, edges in graph.values() for edge in edges]
         return IndexReport(

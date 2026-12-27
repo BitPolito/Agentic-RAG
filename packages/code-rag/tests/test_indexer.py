@@ -1,22 +1,33 @@
 import os
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from agentic_rag.adapters.memory import (
+    DictCache,
+    EchoLLM,
     HashEmbedder,
     InMemoryLexicalIndex,
     InMemoryParentStore,
     InMemoryVectorStore,
+    PassthroughReranker,
     WhitespaceTokenCounter,
 )
+from agentic_rag.agent.answer_cache import AnswerCache
+from agentic_rag.agent.tasks import Answer, Task, run_task
+from agentic_rag.config import EvidenceConfig, RetrievalConfig
 from agentic_rag.errors import BackendUnavailable
+from agentic_rag.evidence.builder import EvidencePackBuilder
 from agentic_rag.types import Vector
 from agentic_rag_code.adapters.sqlite import SqliteCodeGraphStore
+from agentic_rag_code.chunking import code_anchor
 from agentic_rag_code.indexer import IndexReport, RepositoryIndexer
+from agentic_rag_code.retriever import CodeRetriever
 from agentic_rag_code.types import EdgeType
 
 NS = "repo"
+TASK = Task("explain", None)
 
 
 class CountingEmbedder(HashEmbedder):
@@ -46,6 +57,7 @@ class Setup:
         self.parents = InMemoryParentStore()
         self.graph = SqliteCodeGraphStore(folder / "graph.db")
         self.record: dict[str, str] = {}
+        self.cache = DictCache()
 
     def write(self, **files: str) -> None:
         for name, text in files.items():
@@ -61,6 +73,7 @@ class Setup:
             max_tokens=max_tokens,
             record=self.record,
             dense=(self.embedder, self.vectors) if dense else None,
+            cache=self.cache,
         ).index(self.root, NS)
 
     def found(self, word: str) -> set[str]:
@@ -71,6 +84,25 @@ class Setup:
         symbols = {hit.chunk.parent_id for hit in everything if word in hit.chunk.text}
         assert set(self.parents.get_many(NS, sorted(symbols))) == symbols
         return symbols
+
+    def answer(self, question: str) -> str:
+        retriever = CodeRetriever(
+            embedder=self.embedder,
+            vector_store=self.vectors,
+            lexical_index=self.lexical,
+            reranker=PassthroughReranker(),
+            parent_store=self.parents,
+            evidence_builder=EvidencePackBuilder(
+                WhitespaceTokenCounter(), code_anchor, EvidenceConfig()
+            ),
+            config=RetrievalConfig(),
+            graph=self.graph,
+        )
+        cache = AnswerCache(self.cache, "echo")
+        run = run_task(TASK, NS, question, retriever=retriever, llm=EchoLLM(), cache=cache)
+        *_, answer = run.pieces
+        assert isinstance(answer, Answer)
+        return answer.text
 
     def callers(self, symbol: str) -> list[str]:
         found = self.graph.neighbors(NS, f"{NS}:{symbol}", {EdgeType.CALLS}, direction="in")
@@ -287,3 +319,47 @@ def test_an_invalid_namespace_is_refused(repo: Setup) -> None:
     )
     with pytest.raises(ValueError, match="pattern"):
         indexer.index(repo.root, "Not/A slug")
+
+
+def test_changed_code_gets_a_new_answer(repo: Setup) -> None:
+    repo.index()
+    assert "return 'cherry'" not in repo.answer("apple")
+
+    repo.write(a="def apple():\n    return 'cherry'\n")
+    repo.index()
+    assert "return 'cherry'" in repo.answer("apple")
+
+
+def test_answers_are_forgotten_once_after_the_last_write(
+    repo: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    for part, method in ((repo.lexical, "replace"), (repo.graph, "replace"), (repo.cache, "drop")):
+        original = getattr(part, method)
+
+        def spy(*args: object, name: str = method, original: Any = original) -> None:
+            calls.append(name)
+            original(*args)
+
+        monkeypatch.setattr(part, method, spy)
+    repo.index()
+    assert calls == ["replace"] * 4 + ["drop"]
+
+
+def test_answers_are_forgotten_by_the_run_after_a_failed_one(
+    repo: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.index()
+    repo.answer("apple")
+    repo.write(a="def apple():\n    return 'cherry'\n")
+
+    def fail(*_: object) -> None:
+        raise BackendUnavailable("no connection", backend="redis")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repo.cache, "drop", fail)
+        with pytest.raises(BackendUnavailable):
+            repo.index()
+
+    assert repo.index().written == 0
+    assert "return 'cherry'" in repo.answer("apple")
