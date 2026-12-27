@@ -18,7 +18,7 @@ Nothing is released yet. This is what works on `main` today.
 - `EvidencePack` version 1: passages within a token budget, each with an anchor to its source. In the text for the model only the engine writes `[ref_N]`: one that a document contains becomes `[ref N]`.
 - Answers with citations that are checked against the evidence, tasks described as data (`Task`, `run_task`), prompts with a version (`PromptRegistry`), and a queue for a model that answers one request at a time (`QueuedLLM`).
 - A cache of answers that notices when the documents, the settings or the version of the engine change (`AnswerCache`).
-- Ports for every backend, a conformance suite for those who write an adapter (extra `testing`), and in-memory versions for tests.
+- Ports for every backend, a conformance suite for those who write an adapter (extra `testing`), and in-memory versions for tests. Since 2026-12-27 `InMemoryLexicalIndex` is `BM25Index`: it also finds the parts of a name such as `OP_RETURN`, so tests that use it can get other results.
 - Adapters:
 
   | Port | Adapter | Extra |
