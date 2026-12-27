@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -27,3 +28,14 @@ def test_a_damaged_file_is_an_error_of_the_backend(tmp_path: Path) -> None:
     (tmp_path / "files.db").write_text("not a database" * 100)
     with pytest.raises(AgenticRagError):
         SqliteRecord(tmp_path / "files.db")
+
+
+def test_the_database_of_another_program_is_refused_and_left_as_it_was(tmp_path: Path) -> None:
+    path = tmp_path / "files.db"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE files (name TEXT)")
+    db.close()
+    before = path.read_bytes()
+    with pytest.raises(AgenticRagError, match="is not a record of indexed files"):
+        SqliteRecord(path)
+    assert path.read_bytes() == before
