@@ -1,4 +1,5 @@
 import pytest
+from agentic_rag.adapters.lexical.bm25 import BM25Index
 from agentic_rag.adapters.memory import (
     DictCache,
     EchoLLM,
@@ -14,7 +15,6 @@ from agentic_rag.ports import (
     LLM,
     Cache,
     Embedder,
-    LexicalIndex,
     ParentStore,
     Reranker,
     TokenCounter,
@@ -23,7 +23,6 @@ from agentic_rag.ports import (
 from agentic_rag.testing.conformance import (
     CacheConformance,
     EmbedderConformance,
-    LexicalIndexConformance,
     LLMConformance,
     ParentStoreConformance,
     RerankerConformance,
@@ -44,10 +43,9 @@ class TestInMemoryVectorStore(VectorStoreConformance):
         return InMemoryVectorStore()
 
 
-class TestInMemoryLexicalIndex(LexicalIndexConformance):
-    @pytest.fixture
-    def store(self) -> LexicalIndex:
-        return InMemoryLexicalIndex()
+def test_the_lexical_index_in_memory_is_the_real_one() -> None:
+    # The tests of BM25Index, conformance included, are in ../lexical/test_bm25.py.
+    assert InMemoryLexicalIndex is BM25Index
 
 
 class TestInMemoryParentStore(ParentStoreConformance):
