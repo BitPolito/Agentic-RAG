@@ -12,6 +12,8 @@ from agentic_rag.types.document import BlockKind
 
 # What an answer cites. No pack has a billion passages, and int() refuses very long numbers.
 CITATION_MARKER = re.compile(r"\[ref_([0-9]{1,9})\]", re.IGNORECASE)
+# Between two passages in `EvidencePack.context_block`.
+PASSAGE_SEPARATOR = "\n\n---\n\n"
 
 
 class CitationAnchor(BaseModel):
@@ -94,7 +96,7 @@ class EvidencePack(BaseModel):
         `deduped_passages` keeps the original text: code that builds its own prompt from it has to
         replace `CITATION_MARKER` too.
         """
-        return "\n\n---\n\n".join(
+        return PASSAGE_SEPARATOR.join(
             f"[ref_{i}] {CITATION_MARKER.sub(lambda marker: marker[0].replace('_', ' '), text)}"
             for i, text in enumerate(self.deduped_passages, start=1)
         )

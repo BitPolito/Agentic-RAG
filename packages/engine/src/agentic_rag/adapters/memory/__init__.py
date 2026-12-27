@@ -1,4 +1,7 @@
-"""Deterministic in-memory fakes for every port, used by tests and examples."""
+"""Every port in memory, with the same results every time.
+
+The tests and the examples use them, and so does `arag-code`.
+"""
 
 from agentic_rag.adapters.memory.cache import DictCache
 from agentic_rag.adapters.memory.embedder import HashEmbedder, WhitespaceTokenCounter

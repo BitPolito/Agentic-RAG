@@ -46,6 +46,10 @@ Nothing is released yet. This is what works on `main` today.
 - A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
 - `RepositoryIndexer` keeps the index of a repository up to date. Give it the `cache` of the answers, if there is one: each complete run drops the answers of the repository.
 
+### Removed
+
+- `GenerationConfig` and `EngineConfig.generation`, which had no settings. Since 2026-12-27 `EngineConfig` refuses `generation`, so remove it from saved settings.
+
 ### Known limits
 
 - The `pdf` extra installs PyMuPDF, which is AGPL-3.0 or commercial, while the engine is MIT. The README says what this means.

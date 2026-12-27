@@ -8,17 +8,12 @@ from collections.abc import Set as AbstractSet
 
 from agentic_rag.adapters._documents import DocumentStore, top_hits
 from agentic_rag.errors import IndexNotFound
+from agentic_rag.retrieval.mmr import cosine
 from agentic_rag.types import Chunk, Namespace, ParentChunk, ScoredChunk, Vector
 
 # The usual BM25 constants: term frequency saturation and length normalisation.
 K1 = 1.5
 B = 0.75
-
-
-def _cosine(left: Vector, right: Vector) -> float:
-    dot = sum(a * b for a, b in zip(left, right, strict=True))
-    norms = math.hypot(*left) * math.hypot(*right)
-    return dot / norms if norms else 0.0
 
 
 def _words(text: str) -> list[str]:
@@ -48,7 +43,7 @@ class InMemoryVectorStore(DocumentStore[tuple[Chunk, Vector]]):
     ) -> list[ScoredChunk]:
         """Return up to k chunks by descending cosine similarity."""
         records = self._read(namespace)
-        hits = [ScoredChunk(chunk, _cosine(vector, stored)) for chunk, stored in records]
+        hits = [ScoredChunk(chunk, cosine(vector, stored)) for chunk, stored in records]
         return top_hits(hits, k, doc_ids)
 
 

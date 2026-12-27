@@ -28,7 +28,6 @@ def test_defaults_match_academy() -> None:
             "fusion": "weighted",
         },
         "evidence": {"max_evidence": 6, "max_tokens": 2000},
-        "generation": {},
     }
 
 

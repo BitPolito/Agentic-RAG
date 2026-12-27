@@ -21,7 +21,7 @@ uv run pytest
 
 ## Eval before/after
 
-<!-- REQUIRED for any change to ingestion, chunking, search, fusion, reranking or the evidence pack. Paste the arag-eval SUMMARY blocks. Otherwise write "Not applicable". -->
+<!-- REQUIRED for any change to ingestion, chunking, search, fusion, reranking or the evidence pack. Give the numbers and how you measured them, until arag-eval exists (#19). Otherwise write "Not applicable". -->
 
 ## Reviewer notes
 

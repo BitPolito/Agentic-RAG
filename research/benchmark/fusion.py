@@ -146,10 +146,10 @@ def load(name: str) -> tuple[dict[str, str], dict[str, str], dict[str, set[str]]
     return passages, questions, dict(found)
 
 
-def shorten(text: str, embedder: SentenceTransformerEmbedder) -> str:
-    """Cut a passage to what the embedder accepts. The lexical search reads the same text."""
-    while (tokens := embedder.count(text)) > embedder.max_tokens:
-        text = text[: int(len(text) * 0.95 * embedder.max_tokens / tokens)]
+def shorten(text: str, embedder: SentenceTransformerEmbedder, limit: int) -> str:
+    """Cut a passage to this number of tokens. The lexical search reads the same text."""
+    while (tokens := embedder.count(text)) > limit:
+        text = text[: int(len(text) * 0.95 * limit / tokens)]
     return text
 
 
@@ -218,7 +218,7 @@ def run(dataset: str, model: str) -> dict[str, Any]:
             parent_id=key,
             doc_id=dataset,
             namespace=dataset,
-            text=shorten(text, embedder),
+            text=shorten(text, embedder, embedder.max_tokens),
             kind=BlockKind.PARAGRAPH,
             token_count=0,
         )

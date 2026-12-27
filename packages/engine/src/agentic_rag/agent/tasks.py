@@ -27,8 +27,7 @@ from agentic_rag.types import (
     Message,
     Namespace,
 )
-
-_SEPARATOR = "\n\n---\n\n"  # what `EvidencePack.context_block` puts between two passages
+from agentic_rag.types.evidence import PASSAGE_SEPARATOR
 
 
 @dataclass(frozen=True)
@@ -181,7 +180,7 @@ def _search(
     second. The cost is that a share which is not used is lost.
     """
     builder = retriever.evidence_builder
-    separators = (len(queries) - 1) * builder.token_counter.count(_SEPARATOR)
+    separators = (len(queries) - 1) * builder.token_counter.count(PASSAGE_SEPARATOR)
     share = {
         "max_tokens": (builder.config.max_tokens - separators) // len(queries),
         "max_evidence": max(1, builder.config.max_evidence // len(queries)),

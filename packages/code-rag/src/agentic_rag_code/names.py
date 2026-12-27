@@ -1,4 +1,4 @@
-"""What the resolvers of Python and TypeScript names have in common."""
+"""What the parsers and the resolvers of names share, for Python and TypeScript."""
 
 from typing import NamedTuple
 

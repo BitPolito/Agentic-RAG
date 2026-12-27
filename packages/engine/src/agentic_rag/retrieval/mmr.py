@@ -37,11 +37,12 @@ def select_diverse(
         remaining.remove(best)
         selected.append(hits[best])
         for index in remaining:
-            closest[index] = max(closest[index], _cosine(vectors[best], vectors[index]))
+            closest[index] = max(closest[index], cosine(vectors[best], vectors[index]))
     return selected
 
 
-def _cosine(left: Vector, right: Vector) -> float:
+def cosine(left: Vector, right: Vector) -> float:
+    """Return the cosine similarity of two vectors, 0 if one has only zeros."""
     dot = sum(a * b for a, b in zip(left, right, strict=True))
     norms = math.hypot(*left) * math.hypot(*right)
     return dot / norms if norms else 0.0

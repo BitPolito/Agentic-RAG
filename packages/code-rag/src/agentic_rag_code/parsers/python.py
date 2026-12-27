@@ -10,6 +10,8 @@ from collections.abc import Iterator
 import tree_sitter_python
 from tree_sitter import Language, Node, Parser
 
+from agentic_rag_code.names import MODULE
+from agentic_rag_code.parsers._common import LONGEST_NAME, text_of
 from agentic_rag_code.types import (
     Binding,
     CallSite,
@@ -32,10 +34,6 @@ _TARGETS = {
     "lambda": "parameters",
 }
 
-# Without a limit a chain of n calls has n names of up to n parts. The graph does not follow a call
-# inside a name, so the start of a longer one is of no use.
-_LONGEST_NAME = 100
-
 
 def extract(path: str, source: str) -> FileSymbols:
     r"""Read the symbols of a file, without running it.
@@ -50,7 +48,7 @@ def extract(path: str, source: str) -> FileSymbols:
     """
     root = _parse(source)
     line_count = source.count("\n") + (not source.endswith("\n"))
-    module = ParsedSymbol(SymbolKind.MODULE, "<module>", None, "", _docstring(root), 1, line_count)
+    module = ParsedSymbol(SymbolKind.MODULE, MODULE, None, "", _docstring(root), 1, line_count)
 
     symbols: list[ParsedSymbol] = []
     imports: list[ImportedName] = []
@@ -123,12 +121,12 @@ def _define(
             line_start=whole.start_point.row + 1,
             line_end=whole.end_point.row + 1,
             decorators=tuple(
-                _text(child).removeprefix("@").strip()
+                text_of(child).removeprefix("@").strip()
                 for child in whole.named_children
                 if child.type == "decorator"
             ),
             bases=tuple(
-                _text(base) for base in bases if base.type not in ("keyword_argument", "comment")
+                text_of(base) for base in bases if base.type not in ("keyword_argument", "comment")
             ),
             parameters=tuple(_targets(parameters)) if parameters else (),
             type_only=_is_type_only(node),
@@ -143,7 +141,7 @@ def _is_type_only(definition: Node) -> bool:
         condition = parent.child_by_field_name("condition")
         if condition and parent.child_by_field_name("consequence") == node:
             name = condition.child_by_field_name("attribute") or condition
-            if _text(name) == "TYPE_CHECKING":
+            if text_of(name) == "TYPE_CHECKING":
                 return True
         node = parent
     return False
@@ -155,7 +153,7 @@ def _bindings(node: Node, scope: ParsedSymbol) -> Iterator[Binding]:
     if node.type in _TARGETS:
         target = node.child_by_field_name(_TARGETS[node.type])
     elif node.type == "global_statement":
-        owners.append("<module>")
+        owners.append(MODULE)
     elif node.type == "nonlocal_statement" and scope.parent:
         owners.append(scope.parent)
     elif node.type not in ("as_pattern_target", "case_pattern"):
@@ -199,7 +197,7 @@ def _callee(function: Node) -> str:
     """
     parts: list[str] = []
     node: Node | None = function
-    while node and len(parts) < _LONGEST_NAME:
+    while node and len(parts) < LONGEST_NAME:
         if node.type == "identifier":
             parts.append(_identifier(node))
             break
@@ -228,7 +226,7 @@ def _docstring(body: Node) -> str | None:
     if value is None or value.type not in ("string", "concatenated_string"):
         return None
     try:
-        text = ast.literal_eval(_text(value))
+        text = ast.literal_eval(text_of(value))
     except (ValueError, SyntaxError):  # an f-string, or damaged by a syntax error
         return None
     return inspect.cleandoc(text) if isinstance(text, str) else None
@@ -241,16 +239,12 @@ def _name(node: Node, field: str = "name") -> str:
 
 def _dotted(node: Node) -> str:
     # The dots of a name can have spaces and line continuations around them.
-    return "".join(unicodedata.normalize("NFKC", _text(node)).replace("\\\n", "").split())
+    return "".join(unicodedata.normalize("NFKC", text_of(node)).replace("\\\n", "").split())
 
 
 def _identifier(node: Node) -> str:
     # Python compares names in this form.
-    return unicodedata.normalize("NFKC", _text(node))
-
-
-def _text(node: Node) -> str:
-    return (node.text or b"").decode()
+    return unicodedata.normalize("NFKC", text_of(node))
 
 
 def statement_lines(source: str) -> dict[int, int]:

@@ -68,10 +68,6 @@ class EvidenceConfig(BaseModel):
     max_tokens: int = 2000
 
 
-class GenerationConfig(BaseModel):
-    """Generation settings; no field is defined yet."""
-
-
 class EngineConfig(BaseSettings):
     """Complete engine configuration, passed to components by constructor.
 
@@ -85,4 +81,3 @@ class EngineConfig(BaseSettings):
     chunking: ChunkingConfig = ChunkingConfig()
     retrieval: RetrievalConfig = RetrievalConfig()
     evidence: EvidenceConfig = EvidenceConfig()
-    generation: GenerationConfig = GenerationConfig()
