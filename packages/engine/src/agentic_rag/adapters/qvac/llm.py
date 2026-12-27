@@ -6,14 +6,10 @@ from typing import Any
 
 import httpx
 
-from agentic_rag.adapters._structured import generate_object, schema_validator
+from agentic_rag.adapters._structured import CutShort, generate_object, schema_validator
 from agentic_rag.adapters.qvac.client import BACKEND, DeadEnd, connect, encode, outages, raise_error
 from agentic_rag.errors import BackendUnavailable
 from agentic_rag.types import GenerationOptions, Message
-
-
-class _CutShort(BackendUnavailable):
-    """The answer reached the output limit or filled the context."""
 
 
 class QvacLLM:
@@ -94,7 +90,7 @@ class QvacLLM:
             validator,
             corrections=self._json_corrections,
             backend=BACKEND,
-            final=(_CutShort, DeadEnd),
+            final=(CutShort, DeadEnd),
         )
 
     def _complete(
@@ -123,7 +119,7 @@ class QvacLLM:
                     raise_error(event["error"])
                 elif event["type"] == "done":
                     if event["stop_reason"] == "length":
-                        raise _CutShort("the answer was cut short by the limit", backend=BACKEND)
+                        raise CutShort("the answer was cut short by the limit", backend=BACKEND)
                     return
         raise BackendUnavailable("the answer was interrupted", backend=BACKEND)
 

@@ -37,5 +37,5 @@ Then:
 
 - **Branch:** `<type>/<issue>-<short-description>`.
 - **Commits:** Conventional Commits, `type(scope): summary`, with a `Refs #<issue>` footer.
-- **Pull request:** against `main`, filling in the template, with `Closes #<issue>`. For retrieval changes, paste the before and after `arag-eval` SUMMARY.
+- **Pull request:** against `main`, filling in the template, with `Closes #<issue>`. For retrieval changes, give the numbers before and after, and how you measured them.
 - Never merge a pull request without a review recorded on it and the go-ahead of the lead maintainer (@lucaosti) for that pull request.

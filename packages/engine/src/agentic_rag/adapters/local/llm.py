@@ -16,17 +16,13 @@ from uuid import uuid4
 import llama_cpp
 from llama_cpp.llama_chat_format import Jinja2ChatFormatter
 
-from agentic_rag.adapters._structured import generate_object, schema_validator
+from agentic_rag.adapters._structured import CutShort, generate_object, schema_validator
 from agentic_rag.adapters.local.reasoning import OPEN, without_reasoning
 from agentic_rag.errors import AgenticRagError, BackendUnavailable, ConfigError
 from agentic_rag.types import GenerationOptions, Message
 
 BACKEND = "llama.cpp"
 TEMPERATURE = 0.2
-
-
-class _CutShort(BackendUnavailable):
-    """The answer reached the output limit or filled the context."""
 
 
 class LlamaCppLLM:
@@ -128,7 +124,7 @@ class LlamaCppLLM:
             corrections=self._json_corrections,
             backend=BACKEND,
             # The same conversation with this answer added has even less room.
-            final=_CutShort,
+            final=CutShort,
         )
 
     def _special_token(self, token: int) -> str:
@@ -242,4 +238,4 @@ class LlamaCppLLM:
                 self._llama.reset()
                 raise BackendUnavailable(str(error), backend=BACKEND) from error
             if choice["finish_reason"] == "length":
-                raise _CutShort("the answer was cut short by the token limit", backend=BACKEND)
+                raise CutShort("the answer was cut short by the token limit", backend=BACKEND)

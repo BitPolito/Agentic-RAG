@@ -80,7 +80,7 @@ The ports are:
 - `Cache`
 - `TokenCounter`
 
-Their exact signatures are fixed by ADR-0005 (milestone M1). Every port has an in-memory fake in `agentic_rag.adapters.memory`, and a conformance suite that every adapter must pass.
+Their exact signatures are fixed by ADR-0005 (milestone M1). Every port has an in-memory version in `agentic_rag.adapters.memory`, for tests, examples and the search by words of `arag-code`, and a conformance suite that every adapter must pass.
 
 ## Tracks
 

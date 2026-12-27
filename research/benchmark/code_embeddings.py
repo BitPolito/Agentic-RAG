@@ -67,7 +67,7 @@ from agentic_rag.adapters.local.embedder import SentenceTransformerEmbedder
 from agentic_rag.types import BlockKind, Chunk, ScoredChunk
 from agentic_rag_code.tokenizer import tokenize_code
 from datasets import load_dataset
-from fusion import METRICS, K, check, measure, normalise, possible
+from fusion import METRICS, K, check, measure, normalise, possible, shorten
 from fusion import rankings as fusions
 from huggingface_hub import snapshot_download
 
@@ -178,13 +178,6 @@ def first_paragraph(comment: str) -> str:
     return " ".join(lines)
 
 
-def cut(text: str, embedder: SentenceTransformerEmbedder) -> str:
-    """Cut a passage to MAX_TOKENS tokens of the embedder."""
-    while (tokens := embedder.count(text)) > MAX_TOKENS:
-        text = text[: int(len(text) * 0.95 * MAX_TOKENS / tokens)]
-    return text
-
-
 def prepare(folder: str, copy: str) -> None:
     """Copy a model, set to load on any CPU in 32 bits and without code from its repository."""
     shutil.copytree(folder, copy, dirs_exist_ok=True)
@@ -269,7 +262,7 @@ def run(dataset: str, model: str, fusion: bool) -> dict[str, Any]:
         with TemporaryDirectory() as copy:
             prepare(folder, copy)
             embedder = SentenceTransformerEmbedder(copy, query_prefix=query_prefix)
-        texts = [cut(text, embedder) for text in passages]
+        texts = [shorten(text, embedder, MAX_TOKENS) for text in passages]
         part["dimension"] = embedder.dimension
         part["max_tokens"] = embedder.max_tokens
         part["shortened"] = np.mean([a != b for a, b in zip(texts, passages, strict=True)])

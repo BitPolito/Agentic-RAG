@@ -6,11 +6,9 @@ from typing import Any
 
 from agentic_rag.errors import AgenticRagError, StructuredGenerationError
 from agentic_rag.types import GenerationOptions, Message
+from agentic_rag.types.evidence import PASSAGE_SEPARATOR
 
-SEPARATOR = "\n\n---\n\n"
-"""What `EvidencePack.context_block` puts between two passages."""
-
-PASSAGE = re.compile(rf"\[ref_\d+\] .*?(?={SEPARATOR}|\Z)", re.DOTALL)
+PASSAGE = re.compile(rf"\[ref_\d+\] .*?(?={PASSAGE_SEPARATOR}|\Z)", re.DOTALL)
 
 
 class EchoLLM:
@@ -27,7 +25,7 @@ class EchoLLM:
         if self._error:
             raise self._error
         passages = [passage for message in messages for passage in PASSAGE.findall(message.content)]
-        return SEPARATOR.join(passages) or messages[-1].content
+        return PASSAGE_SEPARATOR.join(passages) or messages[-1].content
 
     def stream(
         self, messages: Sequence[Message], options: GenerationOptions = GenerationOptions()
