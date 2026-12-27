@@ -1,6 +1,6 @@
 # 0002. uv workspace monorepo for engine, code-rag and research
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-10-16
 
 ## Context
@@ -32,5 +32,5 @@ The repository is a uv workspace, using Python 3.11.
 - Atomic changes can span the engine and code-rag.
 - There is one lockfile, so environments are reproducible.
 - Each package keeps its own dependency set and extras.
-- CI has to run per-package jobs and a Node job.
+- CI checks the whole workspace at once, and runs a separate job for the Node service.
 - Releasing the engine needs package-scoped tags, for example `engine-v0.1.0`.
