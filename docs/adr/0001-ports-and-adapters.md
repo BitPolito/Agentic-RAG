@@ -1,6 +1,6 @@
 # 0001. Hexagonal architecture with ports and adapters
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-10-16
 
 ## Context
@@ -26,7 +26,7 @@ The engine is organised as ports and adapters.
   - `Embedder`, `VectorStore`, `LexicalIndex`, `ParentStore`
   - `Reranker`, `LLM`, `Cache`, `TokenCounter`
 - Core packages (`types`, `ingest`, `retrieval`, `evidence`, `generation`, `agent`, `eval`) depend only on ports.
-- Every adapter lives under `agentic_rag.adapters` and sits behind an optional extra.
+- Every adapter lives under `agentic_rag.adapters`. One that needs more packages sits behind an optional extra.
 - Dependencies are injected through constructors.
 - Configuration is a single `EngineConfig` object built with pydantic-settings.
 - Every port has an in-memory fake in `adapters/memory`.

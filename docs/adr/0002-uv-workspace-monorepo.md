@@ -1,6 +1,6 @@
 # 0002. uv workspace monorepo for engine, code-rag and research
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-10-16
 
 ## Context
