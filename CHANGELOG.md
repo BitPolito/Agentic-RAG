@@ -40,7 +40,7 @@ Nothing is released yet. This is what works on `main` today.
 
 **`agentic-rag-code`**
 
-- An index that `arag-code` made before 2026-12-27 is refused, because its list of files (`*.files.db`) does not say what it is. Delete the folder of the index and make it again.
+- `arag-code index` refuses to update an index made before 2026-12-27, because its list of files (`*.files.db`) does not say what it is. Delete the whole folder of the indexes, not only that file, and index every repository again. By default the folder is `~/.cache/arag-code`, and it also has the `--semantic` indexes.
 - `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`), or also by meaning with `--semantic` (extra `semantic`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
 - A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).

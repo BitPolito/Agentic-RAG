@@ -78,7 +78,8 @@ class SqliteFile:
             return False
         if db.execute("SELECT 1 FROM sqlite_master").fetchone():
             raise AgenticRagError(
-                f"{self._path} is not {self._content}, or another version wrote it",
+                f"{self._path} is not {self._content}, or another version wrote it. If it is part "
+                "of an old index, delete all of it, not only this file, and make it again",
                 backend="sqlite",
             )
         return True
