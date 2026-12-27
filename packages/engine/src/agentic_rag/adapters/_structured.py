@@ -1,4 +1,4 @@
-"""Validation and corrections of JSON answers, for the LLM adapters. Needs `jsonschema`."""
+"""What the LLM adapters share, above all for JSON answers. Needs `jsonschema`."""
 
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -9,8 +9,12 @@ from jsonschema.protocols import Validator
 from jsonschema.validators import validator_for
 from referencing.exceptions import Unresolvable
 
-from agentic_rag.errors import AgenticRagError, StructuredGenerationError
+from agentic_rag.errors import AgenticRagError, BackendUnavailable, StructuredGenerationError
 from agentic_rag.types import Message
+
+
+class CutShort(BackendUnavailable):
+    """The answer reached the output limit or filled the context."""
 
 
 def schema_validator(schema: Mapping[str, Any]) -> Validator:

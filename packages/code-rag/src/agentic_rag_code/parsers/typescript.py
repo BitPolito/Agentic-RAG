@@ -8,6 +8,8 @@ from collections.abc import Iterator
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
+from agentic_rag_code.names import MODULE
+from agentic_rag_code.parsers._common import LONGEST_NAME, text_of
 from agentic_rag_code.types import (
     Binding,
     CallSite,
@@ -50,10 +52,6 @@ _TARGETS = {
     "catch_clause": "parameter",
 }
 
-# Without a limit a chain of n calls has n names of up to n parts. The graph does not follow a call
-# inside a name, so the start of a longer one is of no use.
-_LONGEST_NAME = 100
-
 
 def extract(path: str, source: str) -> FileSymbols:
     r"""Read the symbols of a file, without running it.
@@ -68,7 +66,7 @@ def extract(path: str, source: str) -> FileSymbols:
     """
     root = _parse(source, jsx=path.endswith(".tsx"))
     line_count = source.count("\n") + (not source.endswith("\n"))
-    module = ParsedSymbol(SymbolKind.MODULE, "<module>", None, "", None, 1, line_count)
+    module = ParsedSymbol(SymbolKind.MODULE, MODULE, None, "", None, 1, line_count)
 
     symbols: list[ParsedSymbol] = []
     imports: list[ImportedName] = []
@@ -209,7 +207,7 @@ def _define(
             line_start=start.start_point.row + 1,
             line_end=whole.end_point.row + 1,
             decorators=tuple(
-                _text(decorator).removeprefix("@").strip()
+                text_of(decorator).removeprefix("@").strip()
                 for decorator in sorted(decorators, key=lambda decorator: decorator.start_byte)
             ),
             bases=tuple(_bases(value)),
@@ -237,10 +235,10 @@ def _before(statement: Node) -> tuple[Node, str | None, list[Node]]:
         if node.type == "decorator":
             decorators.append(node)
             start = node
-        elif _text(node).startswith("/**"):
+        elif text_of(node).startswith("/**"):
             if docstring is not None:
                 break
-            lines = _text(node)[3:-2].splitlines()
+            lines = text_of(node)[3:-2].splitlines()
             docstring = inspect.cleandoc(
                 "\n".join(re.sub(r"^\s*\* ?", "", x) for x in lines)
             ).strip()
@@ -262,9 +260,11 @@ def _bases(value: Node) -> Iterator[str]:
     for child in value.named_children:
         for clause in [child, *child.named_children]:
             if clause.type == "extends_clause":
-                yield _text(clause).removeprefix("extends").strip()
+                yield text_of(clause).removeprefix("extends").strip()
             elif clause.type in ("implements_clause", "extends_type_clause"):
-                yield from (_text(base) for base in clause.named_children if base.type != "comment")
+                yield from (
+                    text_of(base) for base in clause.named_children if base.type != "comment"
+                )
 
 
 def _parameters(function: Node) -> Iterator[str]:
@@ -283,11 +283,11 @@ def _bound(node: Node) -> Iterator[str]:
             yield _name(node)
         yield from _parameters(node)
     elif node.type == "import_alias":
-        yield _text(node.named_children[0])
+        yield text_of(node.named_children[0])
     elif node.type in _TARGETS and not _required(node):
         target = node.child_by_field_name(_TARGETS[node.type])
         if target and node.type == "public_field_definition":
-            yield _text(target)
+            yield text_of(target)
         elif target:
             yield from _targets(target)
 
@@ -298,7 +298,7 @@ def _targets(node: Node) -> Iterator[str]:
     while nodes:
         node = nodes.pop()
         if node.type in ("identifier", "shorthand_property_identifier_pattern"):
-            yield _text(node)
+            yield text_of(node)
         elif node.type == "member_expression":
             yield _callee(node)
         elif node.type != "subscript_expression":
@@ -318,7 +318,7 @@ def _imported_names(node: Node, scope: str) -> Iterator[ImportedName]:
         if not (node.parent and _required(node.parent)):
             yield ImportedName(scope, module, None, None, line)
     elif node.type == "import_require_clause" and source:
-        yield ImportedName(scope, _unquoted(source), None, _text(node.named_children[0]), line)
+        yield ImportedName(scope, _unquoted(source), None, text_of(node.named_children[0]), line)
     elif node.type in ("import_statement", "export_statement") and source:
         module = _unquoted(source)
         clauses = [child for child in node.named_children if child != source]
@@ -334,7 +334,7 @@ def _imported_names(node: Node, scope: str) -> Iterator[ImportedName]:
 def _clause_names(clauses: list[Node]) -> Iterator[tuple[str | None, str | None]]:
     for clause in clauses:
         if clause.type == "identifier":
-            yield "default", _text(clause)
+            yield "default", text_of(clause)
         elif clause.type in ("namespace_import", "namespace_export"):
             yield None, _unquoted(clause.named_children[0])
         elif clause.type in ("named_imports", "export_clause"):
@@ -358,10 +358,10 @@ def _exported_names(statement: Node) -> Iterator[ExportedName]:
     elif _definition(statement):
         yield ExportedName("default", "default")
     elif value and value.type == "identifier":
-        yield ExportedName("default", _text(value))
+        yield ExportedName("default", text_of(value))
     elif "=" in keywords:
         yield from (
-            ExportedName("export=", _text(child))
+            ExportedName("export=", text_of(child))
             for child in statement.named_children
             if child.type == "identifier"
         )
@@ -377,7 +377,7 @@ def _declared_names(declaration: Node) -> Iterator[str]:
             if name := declarator.child_by_field_name("name"):
                 yield from _targets(name)
     elif declaration.type == "import_alias":
-        yield _text(declaration.named_children[0])
+        yield text_of(declaration.named_children[0])
     elif declaration.type in _DECLARATIONS:
         yield _name(declaration)
 
@@ -395,7 +395,7 @@ def _loaded(call: Node) -> str:
     arguments = call.child_by_field_name("arguments")
     if function is None or arguments is None or function.type not in ("identifier", "import"):
         return ""
-    if _text(function) not in ("require", "import"):
+    if text_of(function) not in ("require", "import"):
         return ""
     first = arguments.named_children[0] if arguments.named_children else None
     return _unquoted(first) if first and first.type == "string" else ""
@@ -414,7 +414,7 @@ def _called(node: Node) -> Node | None:
     if node.type in ("jsx_opening_element", "jsx_self_closing_element"):
         name = node.child_by_field_name("name")
         # <div> is a tag of the page, <Card> is a component of the code.
-        if name and not (name.type == "identifier" and _text(name)[0].islower()):
+        if name and not (name.type == "identifier" and text_of(name)[0].islower()):
             return name
     return None
 
@@ -426,10 +426,10 @@ def _callee(called: Node) -> str:
     """
     parts: list[str] = []
     node: Node | None = called
-    while node and len(parts) < _LONGEST_NAME:
+    while node and len(parts) < LONGEST_NAME:
         node = _unwrap(node)
         if node.type in ("identifier", "this", "super", "meta_property"):
-            parts.append(_text(node))
+            parts.append(text_of(node))
             break
         if node.type == "member_expression":
             parts.append(f".{_name(node, 'property')}")
@@ -462,16 +462,12 @@ def _name(node: Node, field: str = "name") -> str:
     if node.type == "export_statement":
         return "default"
     name = node.child_by_field_name(field)
-    return _text(name) if name else ""
+    return text_of(name) if name else ""
 
 
 def _unquoted(node: Node) -> str:
-    text = _text(node)
+    text = text_of(node)
     return text[1:-1] if node.type == "string" else text
-
-
-def _text(node: Node) -> str:
-    return (node.text or b"").decode()
 
 
 def statement_lines(source: str) -> dict[int, int]:

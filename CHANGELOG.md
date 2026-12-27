@@ -11,6 +11,7 @@ Nothing is released yet. This is what works on `main` today.
 **`agentic-rag`**
 
 - Ingestion of PDF, DOCX and PPTX files: parsing with limits on size and pages, cleaning, parent and child chunks, and a section tree (`IngestPipeline`, extras `pdf` and `office`).
+- Sentences can start with an accented capital, such as `È`, or an opening quote, `“` or `«`. Before 2026-12-27 they were joined to the one before, so ingest again the documents that have many of them, such as those in Italian: their chunks change.
 - `ProcessParser` parses each file in its own process, with a limit of time and, on Linux, one of memory.
 - Retrieval by meaning and by words, with fusion, reranking, a choice of chunks that differ, and expansion to the parent (`HybridRetriever`). It goes on with a warning when a part is unavailable, or when a chunk and its parent are from different versions of a document.
 - The keyword search finds Chinese and Japanese words inside a sentence.
@@ -40,9 +41,15 @@ Nothing is released yet. This is what works on `main` today.
 
 **`agentic-rag-code`**
 
+- `arag-code index` refuses to update an index made before 2026-12-27, because its list of files (`*.files.db`) does not say what it is. Delete the whole folder of the indexes, not only that file, and index every repository again. By default the folder is `~/.cache/arag-code`, and it also has the `--semantic` indexes.
 - `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`), or also by meaning with `--semantic` (extra `semantic`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
 - A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
+- `RepositoryIndexer` keeps the index of a repository up to date. Give it the `cache` of the answers, if there is one: each complete run drops the answers of the repository.
+
+### Removed
+
+- `GenerationConfig` and `EngineConfig.generation`, which had no settings. Since 2026-12-27 `EngineConfig` refuses `generation`, so remove it from saved settings.
 
 ### Known limits
 

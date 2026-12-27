@@ -125,6 +125,17 @@ def test_parents_are_whole_sentences_without_overlap() -> None:
     assert " ".join(parent.text for parent in parents) == text
 
 
+@pytest.mark.parametrize("start", ["È", "Œ", "Č", "“A", "«A"])
+def test_sentences_can_start_with_an_accented_capital_or_a_quote(start: str) -> None:
+    text = f"{start} la rete a verificare ogni nuovo blocco della catena principale oggi. " * 40
+    result = chunk(text, parent_words=300)
+
+    assert len(result.parents) == 2
+    assert len(result.chunks) > len(result.parents)
+    texts = [parent.text for parent in result.parents] + [part.text for part in result.chunks]
+    assert all(text.startswith(start) and text.endswith("oggi.") for text in texts)
+
+
 def test_consecutive_children_share_whole_sentences() -> None:
     children = chunk(sentences(9, 10), child_words=50, child_overlap=20).chunks
 

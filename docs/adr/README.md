@@ -8,10 +8,10 @@ Each ADR records one significant decision: its context, the decision itself, and
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-ports-and-adapters.md) | Hexagonal architecture with ports and adapters | Proposed |
-| [0002](0002-uv-workspace-monorepo.md) | uv workspace monorepo for engine, code-rag and research | Proposed |
-| [0003](0003-qvac-as-optional-adapter.md) | QVAC as an optional adapter, not the engine runtime | Proposed |
-| [0004](0004-copy-then-migrate-from-academy.md) | Copy from Academy now, migrate Academy later | Proposed |
+| [0001](0001-ports-and-adapters.md) | Hexagonal architecture with ports and adapters | Accepted |
+| [0002](0002-uv-workspace-monorepo.md) | uv workspace monorepo for engine, code-rag and research | Accepted |
+| [0003](0003-qvac-as-optional-adapter.md) | QVAC as an optional adapter, not the engine runtime | Accepted |
+| [0004](0004-copy-then-migrate-from-academy.md) | Copy from Academy now, migrate Academy later | Accepted |
 | [0005](0005-port-signatures.md) | Port signatures | Accepted |
 | [0006](0006-vector-store.md) | Vector store | Accepted |
 | [0007](0007-task-graph-model.md) | Task graph model | Accepted |

@@ -95,7 +95,7 @@ Refs #18
 2. **Fill in the PR template.** It covers What, Why, `Closes #<issue>`, how you verified the change, and reviewer notes.
 3. **Keep it small.** Aim for about 400 changed lines or fewer. Split anything larger.
 4. **Update `CHANGELOG.md`** when an application that uses the packages can notice the change.
-5. **Include eval results for retrieval changes.** If the PR changes retrieval behaviour (ingestion, chunking, search, fusion, reranking or the evidence pack), paste the `arag-eval` SUMMARY block from before and after the change.
+5. **Include eval results for retrieval changes.** If the PR changes retrieval behaviour (ingestion, chunking, search, fusion, reranking or the evidence pack), give the numbers from before and after the change, and the command or script that produces them. The `arag-eval` tool that will do this does not exist yet (#19).
 6. **Request review.** A review is requested automatically from `@BitPolito/ai-ml` (see `CODEOWNERS`). Move the issue to **In review**.
 7. **Address feedback with new commits.** Do not force-push a branch that is under review.
 8. **Merge.** A pull request is merged when `quality-gate` is green, a review is recorded on it and the lead maintainer (@lucaosti) has given the go-ahead. For now an approval on GitHub is not required. Always merge with a merge commit, never squash or rebase, and delete the branch:
@@ -123,7 +123,7 @@ The engine is extracted from `BitPolito/bitcoin-academy` (ADR-0004). When you po
 - Copy from the pinned commit named in the backlog (`b78d661`). Record the source in the PR as `Source: bitcoin-academy@<sha> <path>`.
 - Port the matching tests together with the code.
 - Remove domain-specific code while porting: course and Bitcoin vocabulary, book-specific rules, user-facing strings. Pass these in as configuration instead.
-- Do not modify Academy. Its migration is milestone E6.
+- Porting does not change Academy. Its move to the engine is milestone E6.
 
 ## 9. Labels
 

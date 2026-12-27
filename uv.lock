@@ -94,6 +94,7 @@ version = "0.0.0"
 source = { editable = "packages/code-rag" }
 dependencies = [
     { name = "agentic-rag" },
+    { name = "pydantic" },
     { name = "tree-sitter" },
     { name = "tree-sitter-python" },
     { name = "tree-sitter-typescript" },
@@ -117,6 +118,7 @@ requires-dist = [
     { name = "agentic-rag", extras = ["cross-encoder", "sql", "vector"], marker = "extra == 'semantic'", editable = "packages/engine" },
     { name = "agentic-rag", extras = ["sql"], marker = "extra == 'cli'", editable = "packages/engine" },
     { name = "agentic-rag", extras = ["testing"], marker = "extra == 'testing'", editable = "packages/engine" },
+    { name = "pydantic", specifier = ">=2.14.4" },
     { name = "torch", marker = "extra == 'semantic'", specifier = ">=2.11" },
     { name = "tree-sitter", specifier = ">=0.27" },
     { name = "tree-sitter-python", specifier = ">=0.25" },
