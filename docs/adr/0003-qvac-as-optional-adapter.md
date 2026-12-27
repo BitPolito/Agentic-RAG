@@ -20,7 +20,7 @@ The AST research needs code-specific embeddings and GPU-local models on an RTX 5
 - QVAC is one adapter set, `agentic_rag.adapters.qvac` behind the `[qvac]` extra. It implements `Embedder`, `LLM` and `TokenCounter` over the documented HTTP contract.
 - The Node worker is ported to `services/qvac-worker`. It gets a versioned contract under `services/qvac-worker/contract/`.
 - A `local` adapter set is the default for research: sentence-transformers embeddings, a llama.cpp LLM on the GPU, and the vector store of [ADR-0006](0006-vector-store.md).
-- The tests of the engine do not need QVAC, because they use in-memory fakes. A separate CI job tests the worker, and the adapter on the real worker with small models.
+- The tests of the engine do not need QVAC, because they use in-memory fakes. A separate CI job tests the worker, and the adapter on the real worker with small models. A pull request needs that job too.
 
 ## Consequences
 

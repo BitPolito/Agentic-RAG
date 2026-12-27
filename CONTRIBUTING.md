@@ -123,7 +123,7 @@ The engine is extracted from `BitPolito/bitcoin-academy` (ADR-0004). When you po
 - Copy from the pinned commit named in the backlog (`b78d661`). Record the source in the PR as `Source: bitcoin-academy@<sha> <path>`.
 - Port the matching tests together with the code.
 - Remove domain-specific code while porting: course and Bitcoin vocabulary, book-specific rules, user-facing strings. Pass these in as configuration instead.
-- Do not modify Academy. Its migration is milestone E6.
+- Porting does not change Academy. Its move to the engine is milestone E6.
 
 ## 9. Labels
 
