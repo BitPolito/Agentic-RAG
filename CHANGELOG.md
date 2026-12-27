@@ -43,6 +43,7 @@ Nothing is released yet. This is what works on `main` today.
 - `arag-code index` and `arag-code query`, to index a Python and TypeScript repository and search it by words (extra `cli`), or also by meaning with `--semantic` (extra `semantic`).
 - `CodeRetriever`: the search of the engine on code, plus what the found symbols call and what calls them.
 - A graph of symbols, imports and calls for Python and TypeScript (`build_graph`), kept in SQLite (`SqliteCodeGraphStore`).
+- `RepositoryIndexer` keeps the index of a repository up to date. Give it the `cache` of the answers, if there is one: each complete run drops the answers of the repository.
 
 ### Known limits
 
