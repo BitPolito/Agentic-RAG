@@ -1,6 +1,8 @@
 import os
+import sqlite3
 import sys
 from collections.abc import Sequence
+from contextlib import closing
 from pathlib import Path
 from types import ModuleType
 
@@ -111,6 +113,15 @@ def test_errors_are_one_message(command: Command) -> None:
     code, _, err = command.index()
     assert code == 1
     assert "No such file" in err
+
+
+def test_an_index_of_another_version_has_to_be_deleted_whole(command: Command) -> None:
+    command.index()
+    with closing(sqlite3.connect(command.index_dir / "demo.files.db")) as db:
+        db.execute("PRAGMA application_id = 0")
+    code, out, err = command.index()
+    assert (code, out) == (1, "")
+    assert "delete all of it, not only this file" in err
 
 
 def test_a_missing_backend_says_what_to_install(
