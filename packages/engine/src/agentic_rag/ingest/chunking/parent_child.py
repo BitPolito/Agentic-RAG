@@ -15,7 +15,8 @@ _MIN_TABLE_WORDS = 4
 _MIN_WORDS = 3  # "Page 3 of 10" has two
 _MAX_CAPTION_SHARE = 0.6
 _ATOMIC_KINDS = (BlockKind.TABLE, BlockKind.FORMULA, BlockKind.CODE)
-_SENTENCE_END = re.compile(r'(?<=[.!?])(?=\s+[A-Z"])')
+_CAPITALS = "".join(filter(str.isupper, map(chr, range(0x250))))  # Latin, accented included
+_SENTENCE_END = re.compile(rf'(?<=[.!?])(?=\s+["“«{_CAPITALS}])')
 _FIGURE_CAPTION = re.compile(r"_Figure\s+\d[^_]*_", re.IGNORECASE)
 # A word, or two characters of the Chinese and Japanese scripts, which have no spaces.
 _CJK = r"[\u3040-\u30ff\u3400-\u9fff]"
